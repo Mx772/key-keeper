@@ -10,6 +10,8 @@ Notes for coding agents working on KeyKeeper. The README covers features, instal
 | `crates/keykeeper-steam` | Steam, IsThereAnyDeal and gg.deals clients behind a trait; tests use recorded responses. |
 | `crates/keykeeper-app` | The RUNE desktop app. `src/ui/` holds the views, `src/*_actions.rs` the state changes, `src/tests.rs` drives the real UI headlessly. |
 
+`extension/` is the browser extension (plain JavaScript, no build step). It posts offers to `src/browser.rs`, and `keykeeper-core/src/offer.rs` fills the cart from them.
+
 The binary is `keykeeper` (`target/debug/keykeeper.exe` on Windows).
 
 ## Checks (what CI runs)

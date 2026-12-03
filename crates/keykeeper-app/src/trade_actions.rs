@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use keykeeper_core::import::values::parse_date;
+use keykeeper_core::links;
 use keykeeper_core::template::{self, KEY_VARS, TRADE_VARS, TemplateError};
 use keykeeper_core::trade::{parse_received, received_text, trade_day};
 use keykeeper_core::{DateFormat, Templates, Trade, TradeSite, TradeStatus};
@@ -19,6 +20,8 @@ pub struct TradeForm {
     pub site: TradeSite,
     pub partner: TextEdit,
     pub partner_url: TextEdit,
+    /// The name last read from the profile link; typing another name stops the auto-fill.
+    pub auto_partner: Option<String>,
     pub trade_url: TextEdit,
     pub received: TextEdit,
     pub notes: TextEdit,
@@ -43,6 +46,10 @@ impl TradeForm {
             site: t.site.clone(),
             partner: TextEdit::new(t.partner_name.clone()),
             partner_url: TextEdit::new(t.partner_profile_url.clone().unwrap_or_default()),
+            auto_partner: t
+                .partner_profile_url
+                .as_deref()
+                .and_then(links::profile_name),
             trade_url: TextEdit::new(t.trade_url.clone().unwrap_or_default()),
             received: TextEdit::new(received_text(&t.received)),
             notes: TextEdit::new(t.notes.clone()),
@@ -55,6 +62,18 @@ impl TradeForm {
             show_keys: false,
             date: TextEdit::new(fmt.format(trade_day(t, &jiff::tz::TimeZone::system()))),
             date_pick: None,
+        }
+    }
+
+    /// The profile link changed: fill in the partner's name from it, unless one was typed.
+    pub fn fill_partner(&mut self) {
+        let Some(name) = links::profile_name(&self.partner_url.text) else {
+            return;
+        };
+        let current = self.partner.text.trim();
+        if current.is_empty() || self.auto_partner.as_deref() == Some(current) {
+            self.partner = TextEdit::new(name.clone());
+            self.auto_partner = Some(name);
         }
     }
 
@@ -153,6 +172,16 @@ pub fn sample_var(name: &str, date: &str) -> Option<String> {
 }
 
 impl Session {
+    /// Reread the key editor's key if it's one of `ids`, which just changed.
+    pub fn reload_key_form(&mut self, ids: &[Uuid]) {
+        if let Some(t) = self.form.as_ref().and_then(|f| f.target)
+            && ids.contains(&t)
+            && let Some(k) = self.repo.key(t)
+        {
+            self.form = Some(crate::form::KeyForm::from_key(k, self.date_format()));
+        }
+    }
+
     /// The trade the current page edits: the cart on Cart, the selection on Trades.
     pub fn form_target(&self) -> Option<Uuid> {
         match self.page {
@@ -206,6 +235,10 @@ impl AppState {
         }
     }
 
+    pub fn fill_trade_partner(&mut self) {
+        self.with_trade_form(TradeForm::fill_partner);
+    }
+
     pub fn set_trade_site(&mut self, site: TradeSite) {
         self.with_trade_form(|f| {
             f.site = site;
@@ -233,14 +266,7 @@ impl AppState {
         let Some(s) = self.session_mut() else { return };
         let res = s.repo.add_to_cart(ids);
         s.table.clear_selection();
-        let fmt = s.date_format();
-        if let Some(form) = &s.form
-            && let Some(t) = form.target
-            && ids.contains(&t)
-            && let Some(k) = s.repo.key(t)
-        {
-            s.form = Some(crate::form::KeyForm::from_key(k, fmt));
-        }
+        s.reload_key_form(ids);
         let undoable = res.added > 0;
         if undoable {
             self.cart_bump_pending = true;
@@ -496,6 +522,26 @@ mod tests {
         // An explicitly chosen site wins over detection.
         f.site = TradeSite::Reddit;
         assert_eq!(f.apply(&t).site, TradeSite::Reddit);
+    }
+
+    #[test]
+    fn profile_link_fills_in_the_partner() {
+        let mut f = TradeForm::from_trade(&Trade::new(), true, DateFormat::MonthDayYear);
+        let link = |f: &mut TradeForm, url: &str| {
+            f.partner_url = TextEdit::new(url);
+            f.fill_partner();
+            f.partner.text.to_string()
+        };
+        assert_eq!(link(&mut f, "https://lestrades.com/@rev"), "rev");
+        assert_eq!(link(&mut f, "https://lestrades.com/@revcat/"), "revcat");
+        assert_eq!(link(&mut f, ""), "revcat", "kept when the link goes");
+        assert_eq!(link(&mut f, "https://lestrades.com/@lumen/"), "lumen");
+        f.partner = TextEdit::new("My friend");
+        assert_eq!(
+            link(&mut f, "https://lestrades.com/@revcat/"),
+            "My friend",
+            "a typed name stays"
+        );
     }
 
     #[test]

@@ -14,6 +14,13 @@ impl Secret {
         Secret(Zeroizing::new(s.into()))
     }
 
+    /// 32 random hex characters.
+    pub fn random() -> Result<Self, getrandom::Error> {
+        let mut b = [0u8; 16];
+        getrandom::fill(&mut b)?;
+        Ok(Secret::new(format!("{:032x}", u128::from_be_bytes(b))))
+    }
+
     /// The plaintext. Call sites are the only places a key is ever revealed, which keeps them easy to audit.
     pub fn expose(&self) -> &str {
         &self.0

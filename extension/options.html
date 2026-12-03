@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>KeyKeeper extension</title>
+<style>
+  :root { color-scheme: light dark; font: 14px system-ui; }
+  body { max-width: 30rem; margin: 2rem auto; padding-inline: 1rem; }
+  input { width: 100%; box-sizing: border-box; margin-block: .5rem; padding: .5rem; }
+</style>
+<form>
+  <p>In KeyKeeper, open Settings › Browser extension, turn it on and copy the pairing code.</p>
+  <label>Pairing code <input id="code" type="password" autocomplete="off" required></label>
+  <button>Save and connect</button>
+  <p id="status" role="status"></p>
+</form>
+<script src="options.js"></script>
