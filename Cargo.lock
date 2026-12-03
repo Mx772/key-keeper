@@ -1964,7 +1964,7 @@ dependencies = [
 name = "keykeeper-app"
 version = "0.3.3"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "cargo-packager-updater",
  "directories",
  "embed-resource",
