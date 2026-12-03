@@ -140,7 +140,7 @@ cargo packager --release
 
 ### Releasing
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`. It fails early unless the tag matches the version in `Cargo.toml`, the signing secrets are set, and a vault fixture exists for that version. It then builds on Windows and macOS, runs each release binary's internal `--self-test` (a headless smoke test that creates, reopens and renders a throwaway vault), signs the updater artifacts, and attaches the installers, signatures, `SHA256SUMS.txt` and `latest.json` to a **draft** GitHub release.
+Pushing a `v*` tag runs `.github/workflows/release.yml`. It fails early unless the tag matches the version in `Cargo.toml`, the signing secrets are set, and a vault fixture exists for that version. It then builds on Windows, runs the release binary's internal `--self-test` (a headless smoke test that creates, reopens and renders a throwaway vault), signs the updater artifacts, and attaches the installers, signatures, `SHA256SUMS.txt` and `latest.json` to a **draft** GitHub release. macOS release builds are temporarily paused.
 
 1. Bump `version` in the root `Cargo.toml`.
 2. Add the vault compatibility fixture for the new version and commit it:

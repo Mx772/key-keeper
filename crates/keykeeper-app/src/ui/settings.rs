@@ -580,7 +580,8 @@ fn browser(s: &AppState, sess: &Session, k: &Kit) -> El {
                     k,
                     "To install: in Chrome or Edge, open chrome://extensions, turn on Developer mode and use Load unpacked on the folder. In Firefox, open about:debugging#/runtime/this-firefox, choose Load Temporary Add-on and pick manifest.json.",
                 )
-                .wrap(),
+                .wrap()
+                .selectable(true),
             )
             .child(muted(k, status).key("browser-status").wrap()),
     )
