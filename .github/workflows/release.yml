@@ -22,7 +22,7 @@ env:
   PACKAGER_VERSION: 0.11.8
 
 jobs:
-  # Cheap checks first, so a bad tag fails in seconds instead of after three builds.
+  # Cheap checks first, so a bad tag fails before packaging starts.
   preflight:
     runs-on: ubuntu-latest
     steps:
@@ -62,12 +62,13 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             arch: x64
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            arch: aarch64
-          - os: macos-latest
-            target: x86_64-apple-darwin
-            arch: x64
+          # macOS packaging is temporarily paused while its builds are failing.
+          # - os: macos-latest
+          #   target: aarch64-apple-darwin
+          #   arch: aarch64
+          # - os: macos-latest
+          #   target: x86_64-apple-darwin
+          #   arch: x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

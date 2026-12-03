@@ -22,7 +22,7 @@ cargo clippy --workspace --all-targets -- -D warnings   # warnings fail CI
 cargo test --workspace
 ```
 
-CI also requires `keykeeper-core` line coverage of at least 80% (`cargo llvm-cov`), runs `cargo-deny`, and renders every scene with `--snap` on Windows and macOS (uploaded as `snapshots-*` artifacts).
+CI also requires `keykeeper-core` line coverage of at least 80% (`cargo llvm-cov`), runs `cargo-deny`, and renders every scene with `--snap` on Windows (uploaded as `snapshots-*` artifacts). macOS CI is temporarily paused.
 
 ## Conventions
 
