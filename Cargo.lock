@@ -634,7 +634,7 @@ dependencies = [
  "flate2",
  "http",
  "log",
- "minisign-verify",
+ "minisign-verify 0.2.5",
  "percent-encoding",
  "reqwest",
  "semver",
@@ -1972,7 +1972,7 @@ dependencies = [
  "keykeeper-core",
  "keykeeper-steam",
  "log",
- "minisign-verify",
+ "minisign-verify 0.3.0",
  "rune",
  "rune-kit",
  "rune-theme-opencode",
@@ -2149,6 +2149,12 @@ name = "minisign-verify"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "22f9645cb765ea72b8111f36c522475d2daa0d22c957a9826437e97534bc4e9e"
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "871285dc19d8d0ebe0eef3d0e99a205f2a71363b122632cbbfa4a6c370a960ce"
 
 [[package]]
 name = "miniz_oxide"
