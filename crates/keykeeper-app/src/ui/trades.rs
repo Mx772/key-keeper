@@ -2,25 +2,29 @@
 //! steamtrades reputation generator.
 
 use keykeeper_core::{Trade, TradeStatus};
-use rune::{El, ScrollSpec, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Kit};
+use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, Kit, TextInput};
 
 use super::cart::{checkout_card, details_form, text_block, trade_status_pill};
-use super::{card, heading_style, muted, primary, spacer, title_style};
+use super::{
+    card, field, heading_style, hstack, muted, primary, sess_edit, spacer, title_style, trade_edit,
+};
 use crate::app::{AppState, Page, Session};
 
 fn when(sess: &Session, t: &Trade) -> String {
-    let ts = t.completed_at.or(t.sent_at).unwrap_or(t.created_at);
-    sess.date_format()
-        .format(ts.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
+    sess.date_format().format(keykeeper_core::trade::trade_day(
+        t,
+        &jiff::tz::TimeZone::system(),
+    ))
 }
 
-fn title(t: &Trade) -> String {
-    if t.partner_name.is_empty() {
-        "Unnamed trade".into()
-    } else {
-        t.partner_name.clone()
+/// "revcat · Lestrades · 1/7/2026"
+fn subtitle(sess: &Session, t: &Trade) -> String {
+    let mut parts = vec![t.site.label().to_string(), when(sess, t)];
+    if !t.partner_name.is_empty() {
+        parts.insert(0, t.partner_name.clone());
     }
+    parts.join(" · ")
 }
 
 pub fn view(sess: &Session, k: &Kit, overlays: &mut Vec<El>) -> El {
@@ -36,15 +40,21 @@ pub fn view(sess: &Session, k: &Kit, overlays: &mut Vec<El>) -> El {
         .iter()
         .filter(|t| t.status == TradeStatus::Pending)
         .count();
+    let total = trades.len();
+    trades.retain(|t| sess.repo.trade_matches(t, &sess.trade_search.text));
     let header = col()
         .gap(4.0)
         .child(text("Trades").font(title_style()).color(k.c.text_strong))
         .child(muted(
             k,
             format!(
-                "{} trade{} · {pending} pending",
-                trades.len(),
-                if trades.len() == 1 { "" } else { "s" }
+                "{}{total} trade{} · {pending} pending",
+                if trades.len() == total {
+                    String::new()
+                } else {
+                    format!("{} of ", trades.len())
+                },
+                if total == 1 { "" } else { "s" }
             ),
         ));
     let page = col()
@@ -57,7 +67,7 @@ pub fn view(sess: &Session, k: &Kit, overlays: &mut Vec<El>) -> El {
         .gap(20.0)
         .child(header);
 
-    if trades.is_empty() {
+    if total == 0 {
         return page.child(
             col()
                 .key("trades-empty")
@@ -84,16 +94,34 @@ pub fn view(sess: &Session, k: &Kit, overlays: &mut Vec<El>) -> El {
         .selected_trade
         .and_then(|id| sess.repo.trade(id))
         .filter(|t| t.status != TradeStatus::Draft);
+    let search = TextInput::new(&sess.trade_search)
+        .placeholder("Search partners, games, notes, dates…")
+        .leading_icon(k.glyph.search)
+        .clear_button()
+        .width(None)
+        .on_edit(|s: &mut AppState| sess_edit(s, |x| &mut x.trade_search))
+        .on_action(|s: &mut AppState, _: &mut Tx| {
+            sess_edit(s, |x| &mut x.trade_search).replace_text("");
+        })
+        .build(k)
+        .key("trade-search");
     let mut list = col().key("trades-list").w_full().gap(6.0);
+    if trades.is_empty() {
+        list = list.child(
+            muted(k, "No trades match your search.")
+                .key("trades-no-matches")
+                .padding(14.0),
+        );
+    }
     for t in &trades {
         let id = t.id;
         let on = selected.is_some_and(|s| s.id == id);
-        let keys = sess.repo.trade_keys(t).len();
+        let title = sess.repo.trade_title(t);
         list = list.child(
             row()
                 .key(format!("trade-{id}"))
                 .role("option")
-                .label(title(t))
+                .label(format!("{title}, {}", subtitle(sess, t)))
                 .checked(on)
                 .focusable(true)
                 .w_full()
@@ -112,25 +140,20 @@ pub fn view(sess: &Session, k: &Kit, overlays: &mut Vec<El>) -> El {
                         .w(0.0)
                         .gap(2.0)
                         .child(
-                            text(title(t))
+                            text(title)
                                 .font(k.ty.ui_medium)
                                 .color(k.c.text_strong)
                                 .truncate(),
                         )
                         .child(
-                            muted(
-                                k,
-                                format!(
-                                    "{} · {} · {keys} key{}",
-                                    t.site.label(),
-                                    when(sess, t),
-                                    if keys == 1 { "" } else { "s" }
-                                ),
-                            )
-                            .truncate(),
+                            row()
+                                .w_full()
+                                .gap(8.0)
+                                .center_y()
+                                .child(muted(k, subtitle(sess, t)).grow(1.0).w(0.0).truncate())
+                                .child(trade_status_pill(k, t.status)),
                         ),
-                )
-                .child(trade_status_pill(k, t.status)),
+                ),
         );
     }
 
@@ -150,11 +173,14 @@ pub fn view(sess: &Session, k: &Kit, overlays: &mut Vec<El>) -> El {
             .min_h(0.0)
             .gap(24.0)
             .child(
-                col()
-                    .w(380.0)
-                    .h_full()
-                    .scroll(ScrollSpec::default())
-                    .child(list),
+                col().w(380.0).h_full().gap(12.0).child(search).child(
+                    col()
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .scroll(ScrollSpec::default())
+                        .child(list),
+                ),
             )
             .child(
                 col()
@@ -182,13 +208,19 @@ fn detail(
             .gap(10.0)
             .center_y()
             .child(
-                text(title(t))
-                    .font(rune::TextStyle::new(20.0, 650.0))
-                    .color(k.c.text_strong),
+                col()
+                    .grow(1.0)
+                    .w(0.0)
+                    .gap(2.0)
+                    .child(
+                        text(sess.repo.trade_title(t))
+                            .font(rune::TextStyle::new(20.0, 650.0))
+                            .color(k.c.text_strong)
+                            .wrap(),
+                    )
+                    .child(muted(k, subtitle(sess, t))),
             )
-            .child(trade_status_pill(k, t.status))
-            .child(spacer())
-            .child(muted(k, when(sess, t))),
+            .child(trade_status_pill(k, t.status)),
     );
 
     // What happens next.
@@ -290,10 +322,45 @@ fn detail(
                 ),
         );
     }
+    let fmt = sess.date_format();
+    let label = match t.status {
+        TradeStatus::Completed => "Completed on",
+        TradeStatus::Pending => "Sent on",
+        _ => "Date",
+    };
+    let date = field(
+        k,
+        label,
+        hstack()
+            .w_full()
+            .child(
+                TextInput::new(&form.date)
+                    .placeholder(crate::form::date_hint(fmt).to_string())
+                    .width(Some(180.0))
+                    .on_edit(|s: &mut AppState| trade_edit(s, |f| &mut f.date))
+                    .build(k)
+                    .key("trade-date"),
+            )
+            .child(super::datepick::button(
+                k,
+                form.date_pick,
+                &form.date,
+                super::datepick::TRADE_DATE,
+                fmt,
+                overlays,
+            ))
+            .child(muted(k, "Keys traded in it get this date too.")),
+        None,
+    );
     c.child(card(
         k,
         "trade-edit",
         "Details",
-        details_form(form, t.status == TradeStatus::Pending, k, overlays),
+        col().w_full().gap(14.0).child(date).child(details_form(
+            form,
+            t.status == TradeStatus::Pending,
+            k,
+            overlays,
+        )),
     ))
 }

@@ -11,24 +11,49 @@ Built in Rust with the [RUNE](https://github.com/anomalyco/rune) GPU UI framewor
 ## Features
 
 - **Encrypted vault.** All keys, trades and settings live in one file encrypted with your password. Argon2id derives the key, and the data is encrypted with XChaCha20-Poly1305. Saves are atomic, and the app keeps rotating encrypted backups. There is no password recovery.
-- **Library.** A fast, sortable table with search across names, bundles, notes, tags and keys. You can filter by status, upcoming redemption deadline, or missing Steam id. Keys stay masked until you reveal or copy them. Undo/redo covers every change.
+- **Library.** A fast, sortable table with search across names, bundles, notes, tags and keys. Keys stay masked until you reveal or copy them. Undo/redo covers every change, and toasts for most changes have an **Undo** button.
+  - **At a glance:** under the title, how many keys you still hold, how many are in the cart, what they're worth at today's cheapest prices, and how many redemption deadlines are near or past. Each figure is a shortcut to its filter, and the sidebar shows "N soon" when deadlines are close. Near deadlines read "in 12 days" / "6 days ago".
+  - **Filters:** status, hide traded & redeemed, deadline within 30 days, no Steam id, **Spares I own** (keys still in hand for games you already own on Steam) and **Duplicates** (games you have more than one key for).
+  - **Game details on hover:** rest the pointer on a game's name to see its artwork, developer, release year, tags, description, review score, Steam Deck status, ownership, best price and all-time low, deadline and bundle. You can turn it off or change the delay in Settings › Library.
+  - **Right-click menu** on any row (or the Menu key): edit, copy the key, cart, redeem, set status, open on Steam / gg.deals / IsThereAnyDeal, show the key's trade or open its trade link, **Refresh prices & ratings** for just the selected games, delete. With several rows selected it acts on all of them.
+  - **Bulk edit:** select several keys and choose **Edit…** to set status, platform, bundle, source or deadline, or add and remove tags, for all of them in one undo step.
+  - **View menu:** table or **grid with artwork**, comfortable or compact rows, **group by bundle or source** (foldable; "Humble" and "humble" are one group), and which columns to show (also by right-clicking a column header), including an optional sortable **Source** column. Column widths, order, sort and view are remembered.
+  - **Bundle and source suggestions:** while you type in the key editor, the bundles and sources you already use appear as chips to pick, and a value that differs only in case is saved with the spelling your library already uses.
 - **Statuses.** Available, Reserved (in the cart), Traded, Redeemed, Gifted, Unknown.
 - **Import.** Reads CSV/TSV exports, Excel or Sheets pastes, and plain lists like `Game: XXXXX-XXXXX-XXXXX`. Columns are matched automatically and you can remap them. Dates follow a day-first or month-first setting. A preview marks each row as new, duplicate or error before anything is added.
 - **Export.** CSV (re-imports cleanly), JSON, or an encrypted backup copy.
 - **Trading.**
-  - Add keys to a cart and copy the checkout text (`{name}: {key}` by default).
+  - Add keys to a cart (a floating cart button shows the count) and copy the checkout text (`{name}: {key}` by default).
   - Record the partner, trade link and what you receive. Mark the trade as sent, then complete it: your keys become *Traded*, and received games can be added to your library.
-  - Generate a steamtrades reputation post. Both texts come from templates you can edit.
+  - Paste the partner's profile link (`https://lestrades.com/@revcat/`) and their name is filled in.
+  - Trades are titled by the games in them ("Undertale +1 → Tunic") and can be searched by partner, game, key, notes, status or date.
+  - **Browser extension:** an accepted Lestrade's offer fills the cart by itself (see [Browser extension](#browser-extension-optional)).
+  - Set the date a trade happened (typed or from a calendar), for example for trades imported from a spreadsheet. Its traded keys get the same date.
+  - Generate a steamtrades reputation post.
+  - **Copy have list** copies the names of the tradable keys in view (never the keys), one line per game with copies merged ("Tunic x2"), for a trading site's "have" list.
+  - All three texts come from templates you can edit in Settings › Templates.
 - **Steam.**
-  - Match games to Steam app ids, then fetch review scores.
+  - Match games to Steam app ids, then fetch review scores (the header's **Steam** menu). Keys with the same game share one search. Games without an exact match open a **review** where you pick from Steam's closest results or search again with other words; a library-wide match skips them for two weeks unless you select them. Closed the review by accident? **Steam › Review unmatched** brings it back.
+  - Requests are paced per site (Steam's store search more slowly), wait out and retry rate limits, and slow down after one. A batch that stops early keeps what it already fetched; the rest is fetched next time. The status bar shows progress and what's happening, for example the pause gg.deals needs between batches of 100 games.
   - Check your public wishlist, and your library if you add a Web API key.
-  - Links to Steam, gg.deals and IsThereAnyDeal.
+  - Store details and header art for the hover card, grid and editor come from Steam's store. Artwork is cached **encrypted** next to your vault (`<vault>.cache/`, file names don't reveal which games), and you can turn fetching off or clear the cache in Settings › Library.
+  - Game names link to their Steam page, and the key editor has link buttons for Steam, gg.deals and IsThereAnyDeal.
+  - **Redeem on Steam** opens Steam's activation page with the key filled in and marks the key Redeemed with today's date. Non-Steam keys get **Mark redeemed by me**. In the cart, each key has a Redeem button, and **Self-checkout** marks every cart key redeemed.
+- **Prices.** With an IsThereAnyDeal and/or gg.deals API key and your country (Settings › Prices), the library shows three sortable price columns: **Steam price** (Steam's own current price and discount), **Deals** (the cheapest current official store, marked **LOW** when it matches the all-time low; hover it to see every store) and **Keyshops** (the cheapest grey-market price from gg.deals). Click any of them to open that deal. The key editor groups the same prices into Steam, other stores and keyshops. By default, Refresh prices only looks up games you still have a key for; **Fetch prices for** in Settings › Prices can include traded and gifted keys, or every key.
+- **Library column.** Shows whether you already own a game on Steam (**In library**) or have it on your **Wishlist**, filled in by Steam › Check library. Sortable, with games not yet checked last.
+- **Diagnostics.** Settings › Diagnostics shows recent activity (requests, rate limits, errors) and can export the log or open its folder (`%APPDATA%\KeyKeeper\data\logs` on Windows). Keys and API keys are never logged.
 - **Security.** Copied keys are excluded from clipboard history and cleared after a delay. The app locks itself when idle and saves before locking.
-- **Themes.** Midnight (default), Amethyst, Forest, Opencode, Graphite, Light, System.
+- **Themes.** Midnight (default), Amethyst, Forest, Opencode, Graphite, Light, System. The window opens at the size you left it.
+
+| Game details on hover | Grid with artwork | Row menu |
+|---|---|---|
+| ![Hover card](docs/screenshots/hover-card.png) | ![Grid](docs/screenshots/grid.png) | ![Row menu](docs/screenshots/row-menu.png) |
 
 | Key editor | Cart & checkout | Trades & reputation |
 |---|---|---|
 | ![Key editor](docs/screenshots/detail.png) | ![Cart](docs/screenshots/cart.png) | ![Trades](docs/screenshots/trades.png) |
+
+Screenshots use demo data. Without artwork (offline, or fetching turned off) each game gets a coloured card with its initials.
 
 ## Install
 
@@ -47,7 +72,7 @@ Download the installer for your system from the [latest release](https://github.
 > - **Windows SmartScreen** says "Windows protected your PC". Click **More info**, then **Run anyway**.
 > - **macOS Gatekeeper** says the app can't be opened or is from an unidentified developer. Try to open it once, then go to **System Settings › Privacy & Security** and click **Open Anyway**. If macOS says the app "is damaged", run `xattr -dr com.apple.quarantine /Applications/KeyKeeper.app` in Terminal.
 
-Your vault is stored outside the app (`%APPDATA%\KeyKeeper\data` on Windows, `~/Library/Application Support/KeyKeeper` on macOS), and uninstalling does not delete it. You can pick another location on the lock screen.
+Your vault is stored outside the app (`%APPDATA%\KeyKeeper\data` on Windows, `~/Library/Application Support/KeyKeeper` on macOS), and uninstalling does not delete it. You can pick another location on the lock screen. The encrypted artwork cache sits next to the vault in `vault.kkvault.cache`; delete it whenever you like (or use Settings › Library › Clear).
 
 ## Updates
 
@@ -65,7 +90,7 @@ On macOS, use ⌘ wherever this list says Ctrl. Press **F1** (or **Ctrl+/**) in 
 
 | Shortcut | Action |
 |---|---|
-| Ctrl+F | Search the library |
+| Ctrl+F | Search the library (or your trades, on Trades) |
 | Ctrl+N | New key |
 | Ctrl+I | Import keys |
 | Ctrl+S | Save the open key |
@@ -73,8 +98,13 @@ On macOS, use ⌘ wherever this list says Ctrl. Press **F1** (or **Ctrl+/**) in 
 | Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl+Shift+C | Copy the selected keys as "Name: Key" |
 | Delete | Delete the selected keys (asks first) |
+| ↑ / ↓ | Move through the library (or type a game's name to jump to it) |
+| Enter or F2 | Edit the selected key |
+| Ctrl+C | Copy the selected key |
+| Ctrl+B | Add the selected keys to the cart, or take them out |
+| Menu or Shift+F10 | Actions menu for the selected keys (or right-click a row) |
 | Ctrl+L | Lock the vault |
-| Esc | Close a dialog or the editor |
+| Esc | Close a dialog, menu or the editor |
 | F1 or Ctrl+/ | Show keyboard shortcuts |
 
 ## Building
@@ -137,6 +167,16 @@ The app icon's source is `crates/keykeeper-app/assets/icon.svg`. After editing i
 
 Only needed to check which games you already own. Create one at <https://steamcommunity.com/dev/apikey>. The form asks for a domain name; any value (e.g. `localhost`) works. The key is stored inside your encrypted vault.
 
+## Browser extension (optional)
+
+For Firefox 128+ and Chrome/Edge 121+. Opening an offer you've just had accepted on lestrades.com fills KeyKeeper's cart: a key for each game you give, the partner, the trade link and what you receive. Any other offer of yours has a **Send to KeyKeeper** button. Games you have no key for are listed in the trade's notes.
+
+1. In KeyKeeper, choose **Settings › Browser extension › Get the extension**. It opens the extension's folder. (It's also in each release as `KeyKeeper_browser-extension.zip`.) After updating KeyKeeper, do this again and reload the extension in your browser.
+2. **Chrome/Edge:** open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick the folder. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `manifest.json`. Firefox forgets it on restart until the extension is signed by Mozilla.
+3. In KeyKeeper, turn on **Settings › Browser extension** and copy the pairing code into the extension's options.
+
+KeyKeeper listens on `127.0.0.1:47615` only while this is on and the vault is unlocked. It only accepts requests with the pairing code, and never sends your keys to the browser. If KeyKeeper is locked or the cart already holds another trade, the page keeps trying while it's open.
+
 ## Project layout
 
 | Crate | What it does |
@@ -144,6 +184,8 @@ Only needed to check which games you already own. Create one at <https://steamco
 | `crates/keykeeper-core` | Model, encrypted vault, import/export, search, trades, templates. No GUI and no network. |
 | `crates/keykeeper-steam` | Steam store and Web API clients behind a trait (tests use recorded responses). |
 | `crates/keykeeper-app` | The RUNE desktop app. `src/tests.rs` drives the real UI headlessly. |
+
+The browser extension is in `extension/` (plain JavaScript, no build step).
 
 ## License
 

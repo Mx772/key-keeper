@@ -1,6 +1,6 @@
 //! The right-hand pane for editing (or adding) one key.
 
-use keykeeper_core::{KeyStatus, Platform};
+use keykeeper_core::{KeyStatus, LabelField, Platform};
 use rune::{El, TextEdit, Tx, col, el, row, text};
 use rune_kit::{
     Button, ButtonVariant, IconButton, Kit, Select, SelectAppearance, TextArea, TextInput,
@@ -35,6 +35,53 @@ fn input(
         .key(key)
 }
 
+/// Existing bundles or sources matching what's typed, as chips that fill the field.
+fn suggestions(sess: &Session, k: &Kit, field: LabelField, typed: &str) -> Option<El> {
+    let found = keykeeper_core::label_suggestions(sess.repo.keys(), field, typed, 6);
+    if found.is_empty() {
+        return None;
+    }
+    let slug = match field {
+        LabelField::Bundle => "bundle",
+        LabelField::Source => "source",
+    };
+    let mut r = row()
+        .key(format!("suggest-{slug}"))
+        .w_full()
+        .gap(6.0)
+        .flex_wrap();
+    for (i, v) in found.into_iter().enumerate() {
+        let value = v.clone();
+        r = r.child(
+            el().key(format!("suggest-{slug}-{i}"))
+                .role("button")
+                .label(format!("Use {v}"))
+                .focusable(true)
+                .h(24.0)
+                .px(10.0)
+                .radius(12.0)
+                .center()
+                .fill(k.c.surface_raised)
+                .border(1.0, k.c.border_weak)
+                .hover(k.c.surface_hover)
+                .cursor(rune::Cursor::Pointer)
+                .on_press(move |s: &mut AppState| {
+                    set_form(s, |f| match field {
+                        LabelField::Bundle => f.bundle.replace_text(&value),
+                        LabelField::Source => f.source.replace_text(&value),
+                    })
+                })
+                .child(
+                    text(v)
+                        .font(k.ty.text_small)
+                        .color(k.c.text_base)
+                        .a11y_hidden(),
+                ),
+        );
+    }
+    Some(r)
+}
+
 fn set_form(s: &mut AppState, f: impl FnOnce(&mut KeyForm)) {
     if let Some(form) = s.session_mut().and_then(|x| x.form.as_mut()) {
         f(form);
@@ -53,7 +100,14 @@ fn toggle_select(name: &'static str) -> impl Fn(&mut AppState) + Clone {
     }
 }
 
-pub fn view(sess: &Session, form: &KeyForm, busy: bool, k: &Kit, overlays: &mut Vec<El>) -> El {
+pub fn view(
+    s: &AppState,
+    sess: &Session,
+    form: &KeyForm,
+    busy: bool,
+    k: &Kit,
+    overlays: &mut Vec<El>,
+) -> El {
     let fmt = sess.date_format();
     let existing = form.target.and_then(|id| sess.repo.key(id));
     let err = |f: &str| form.error_for(f, fmt);
@@ -195,21 +249,33 @@ pub fn view(sess: &Session, form: &KeyForm, busy: bool, k: &Kit, overlays: &mut 
         .child(field(
             k,
             "Bundle",
-            input(k, "form-bundle", &form.bundle, "e.g. Humble Choice", |f| {
-                &mut f.bundle
-            }),
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(input(
+                    k,
+                    "form-bundle",
+                    &form.bundle,
+                    "e.g. Humble Choice",
+                    |f| &mut f.bundle,
+                ))
+                .children(suggestions(sess, k, LabelField::Bundle, &form.bundle.text)),
             None,
         ))
         .child(field(
             k,
             "Source",
-            input(
-                k,
-                "form-source",
-                &form.source,
-                "Humble, Fanatical, Trade: …",
-                |f| &mut f.source,
-            ),
+            col()
+                .w_full()
+                .gap(6.0)
+                .child(input(
+                    k,
+                    "form-source",
+                    &form.source,
+                    "Humble, Fanatical, Trade: …",
+                    |f| &mut f.source,
+                ))
+                .children(suggestions(sess, k, LabelField::Source, &form.source.text)),
             None,
         ))
         .child(
@@ -220,9 +286,24 @@ pub fn view(sess: &Session, form: &KeyForm, busy: bool, k: &Kit, overlays: &mut 
                     field(
                         k,
                         "Redeem / trade date",
-                        input(k, "form-status-date", &form.status_date, date_ph, |f| {
-                            &mut f.status_date
-                        }),
+                        row()
+                            .w_full()
+                            .gap(2.0)
+                            .center_y()
+                            .child(
+                                input(k, "form-status-date", &form.status_date, date_ph, |f| {
+                                    &mut f.status_date
+                                })
+                                .grow(1.0),
+                            )
+                            .child(super::datepick::button(
+                                k,
+                                form.date_pick,
+                                &form.status_date,
+                                "status_date",
+                                fmt,
+                                overlays,
+                            )),
                         err("status_date"),
                     )
                     .grow(1.0),
@@ -231,9 +312,24 @@ pub fn view(sess: &Session, form: &KeyForm, busy: bool, k: &Kit, overlays: &mut 
                     field(
                         k,
                         "Redemption deadline",
-                        input(k, "form-deadline", &form.deadline, date_ph, |f| {
-                            &mut f.deadline
-                        }),
+                        row()
+                            .w_full()
+                            .gap(2.0)
+                            .center_y()
+                            .child(
+                                input(k, "form-deadline", &form.deadline, date_ph, |f| {
+                                    &mut f.deadline
+                                })
+                                .grow(1.0),
+                            )
+                            .child(super::datepick::button(
+                                k,
+                                form.date_pick,
+                                &form.deadline,
+                                "deadline",
+                                fmt,
+                                overlays,
+                            )),
                         err("deadline"),
                     )
                     .grow(1.0),
@@ -275,27 +371,38 @@ pub fn view(sess: &Session, form: &KeyForm, busy: bool, k: &Kit, overlays: &mut 
             None,
         ));
 
-    let mut body = col().w_full().gap(18.0).child(fields);
+    let mut body = col().w_full().gap(18.0);
+    if let Some(key) = existing.filter(|k| k.steam_app_id.is_some()) {
+        body = body.child(
+            super::card::art_fill(
+                s,
+                key,
+                (356.0 * super::card::HEADER_RATIO).round(),
+                k.radius.lg,
+            )
+            .key("form-art"),
+        );
+    }
+    if let Some(r) = existing.and_then(|key| redeem_row(sess, key, k)) {
+        body = body.child(r);
+    }
+    body = body.child(fields);
     if let Some(key) = existing {
-        let mut links = row().gap(6.0).center_y();
+        let mut links = row().w_full().gap(8.0).flex_wrap().center_y();
         let mut any = false;
-        for (label, url) in [
-            ("Steam", key.steam_url()),
-            ("gg.deals", key.gg_deals_url()),
-            ("IsThereAnyDeal", key.itad_url()),
-            ("Key page", key.key_url.clone()),
+        for (slug, label, url) in [
+            ("steam", "Steam", key.steam_url()),
+            ("gg-deals", "gg.deals", key.gg_deals_url()),
+            ("itad", "IsThereAnyDeal", key.itad_url()),
+            ("key-page", "Key page", key.key_url.clone()),
         ] {
             if let Some(url) = url {
                 any = true;
-                links = links.child(
-                    Button::new(label)
-                        .variant(ButtonVariant::Outline)
-                        .on_press_tx(move |_: &mut AppState, tx: &mut Tx| {
-                            let _ = tx.open_url(&url);
-                        })
-                        .build(k),
-                );
+                links = links.child(super::link_pill(k, format!("link-{slug}"), label, url));
             }
+        }
+        if let Some(p) = sess.repo.key_prices(key) {
+            body = body.child(prices_box(p, k));
         }
         if any {
             body = body.child(field(k, "Links", links, None));
@@ -432,6 +539,187 @@ pub fn view(sess: &Session, form: &KeyForm, busy: bool, k: &Kit, overlays: &mut 
                 .border(1.0, k.c.border_weak)
                 .child(footer),
         )
+}
+
+/// "Redeem on Steam" (opens the activation page with the key filled in) or, for other platforms,
+/// "Mark redeemed by me". Both date the key today. Only for keys still in hand or in the cart.
+fn redeem_row(sess: &Session, key: &keykeeper_core::GameKey, k: &Kit) -> Option<El> {
+    let in_cart = key.status == KeyStatus::Reserved
+        && key.trade_id.is_some()
+        && sess.repo.cart().map(|c| c.id) == key.trade_id;
+    if !(key.status.can_trade() || in_cart) {
+        return None;
+    }
+    let id = key.id;
+    let steam = key.steam_register_url().is_some();
+    let (label, hint) = if steam {
+        (
+            "Redeem on Steam",
+            "Opens Steam's activation page with this key filled in and marks it redeemed today.",
+        )
+    } else {
+        (
+            "Mark redeemed by me",
+            "Marks this key redeemed on your account, dated today.",
+        )
+    };
+    let button = el()
+        .key("form-redeem")
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .h(36.0)
+        .px(16.0)
+        .gap(8.0)
+        .radius(k.radius.md)
+        .center_y()
+        .fill(k.c.success.bg)
+        .border(1.0, k.c.success.icon.alpha(0.5))
+        .hover(k.c.success.bg.mix(k.c.success.icon, 0.18))
+        .cursor(rune::Cursor::Pointer)
+        .on_press_tx(move |s: &mut AppState, tx: &mut Tx| s.redeem_self(&[id], true, tx))
+        .child(
+            rune::icon(&super::KEY, 15.0)
+                .color(k.c.success.fg)
+                .a11y_hidden(),
+        )
+        .child(
+            text(label)
+                .font(k.ty.ui_medium)
+                .color(k.c.success.fg)
+                .a11y_hidden(),
+        );
+    Some(
+        col()
+            .key("form-redeem-row")
+            .w_full()
+            .gap(6.0)
+            .child(row().child(button))
+            .child(muted(k, hint).wrap()),
+    )
+}
+
+/// One store's offer as a row that opens the deal when pressed.
+fn shop_row(k: &Kit, key: String, shop: &keykeeper_core::ShopPrice, highlight: bool) -> El {
+    let mut r = row()
+        .key(key)
+        .w_full()
+        .h(28.0)
+        .px(10.0)
+        .gap(8.0)
+        .radius(k.radius.sm)
+        .center_y()
+        .fill(if highlight { k.c.success.bg } else { k.c.page })
+        .child(
+            text(shop.shop.clone())
+                .font(k.ty.ui)
+                .color(k.c.text_base)
+                .grow(1.0)
+                .truncate(),
+        );
+    if shop.cut > 0 {
+        r = r.child(muted(k, format!("−{}%", shop.cut)));
+    }
+    r = r.child(
+        text(shop.price.format())
+            .font(k.ty.mono)
+            .color(k.c.text_strong),
+    );
+    if let Some(url) = shop.url.clone() {
+        r = r
+            .role("link")
+            .hover(k.c.surface_hover)
+            .cursor(rune::Cursor::Pointer)
+            .help(format!("Open {} deal", shop.shop))
+            .on_press_tx(move |_: &mut AppState, tx: &mut Tx| {
+                let _ = tx.open_url(&url);
+            });
+    }
+    r
+}
+
+/// A small caption above each group of prices.
+fn price_heading(k: &Kit, label: &str) -> El {
+    text(label.to_string())
+        .font(k.ty.text_xsmall_medium)
+        .color(k.c.text_muted)
+        .pt(4.0)
+}
+
+/// This key's game's prices in three groups: Steam itself, the other official stores (cheapest
+/// first; each row opens that deal), and the grey-market keyshops from gg.deals.
+fn prices_box(p: &keykeeper_core::GamePrices, k: &Kit) -> El {
+    let mut list = col().key("form-prices").w_full().gap(2.0);
+
+    list = list.child(price_heading(k, "Steam"));
+    list = match p.steam() {
+        Some(st) => list.child(shop_row(k, "price-steam".into(), st, false)),
+        None => list.child(muted(k, "No current Steam price")),
+    };
+
+    list = list.child(price_heading(k, "Other stores"));
+    let others: Vec<_> = p.other_shops().collect();
+    let best_other = others.first().map(|s| s.price.cents);
+    let cheaper_than_steam = |c: u64| p.steam().is_none_or(|st| c < st.price.cents);
+    for (i, shop) in others.iter().take(8).enumerate() {
+        let hl = i == 0 && best_other.is_some_and(cheaper_than_steam);
+        list = list.child(shop_row(k, format!("price-{i}"), shop, hl));
+    }
+    if others.len() > 8 {
+        list = list.child(muted(k, format!("…and {} more stores", others.len() - 8)));
+    }
+    let mut extra = Vec::new();
+    if p.shops.is_empty()
+        && let Some(r) = &p.retail_low
+    {
+        extra.push(format!("Lowest store price {}", r.format()));
+    }
+    if let Some(l) = &p.history_low {
+        extra.push(format!("All-time low {}", l.format()));
+    }
+    if others.is_empty() && extra.is_empty() {
+        extra.push("No other store prices found".into());
+    }
+    if !extra.is_empty() {
+        list = list.child(muted(k, extra.join(" · ")).wrap());
+    }
+
+    list = list.child(price_heading(k, "Keyshops (grey market)"));
+    list = match &p.keyshop_low {
+        Some(ks) => {
+            let mut r = row()
+                .key("price-keyshop")
+                .w_full()
+                .h(28.0)
+                .px(10.0)
+                .gap(8.0)
+                .radius(k.radius.sm)
+                .center_y()
+                .fill(k.c.page)
+                .child(
+                    text("Cheapest keyshop (gg.deals)")
+                        .font(k.ty.ui)
+                        .color(k.c.text_base)
+                        .grow(1.0)
+                        .truncate(),
+                )
+                .child(text(ks.format()).font(k.ty.mono).color(k.c.text_strong));
+            if let Some(url) = p.gg_deals_url.clone() {
+                r = r
+                    .role("link")
+                    .hover(k.c.surface_hover)
+                    .cursor(rune::Cursor::Pointer)
+                    .help("Open on gg.deals")
+                    .on_press_tx(move |_: &mut AppState, tx: &mut Tx| {
+                        let _ = tx.open_url(&url);
+                    });
+            }
+            list.child(r)
+        }
+        None => list.child(muted(k, "No keyshop price (needs a gg.deals key)")),
+    };
+
+    field(k, &format!("Prices ({})", p.country), list, None)
 }
 
 fn steam_row(sess: &Session, form: &KeyForm, busy: bool, k: &Kit) -> El {

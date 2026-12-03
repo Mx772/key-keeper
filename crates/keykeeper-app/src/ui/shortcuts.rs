@@ -8,7 +8,10 @@ use crate::app::{AppState, Session};
 /// Every global shortcut, as shown in the overlay: the key combinations (alternatives) and what
 /// they do. Combinations are written with `Ctrl`, which reads as ⌘ on macOS.
 pub const SHORTCUTS: &[(&[&str], &str)] = &[
-    (&["Ctrl+F"], "Search the library"),
+    (
+        &["Ctrl+F"],
+        "Search the library (or your trades, on Trades)",
+    ),
     (&["Ctrl+N"], "New key"),
     (&["Ctrl+I"], "Import keys"),
     (&["Ctrl+S"], "Save the open key"),
@@ -16,6 +19,17 @@ pub const SHORTCUTS: &[(&[&str], &str)] = &[
     (&["Ctrl+Y", "Ctrl+Shift+Z"], "Redo"),
     (&["Ctrl+Shift+C"], "Copy selected keys as \"Name: Key\""),
     (&["Delete"], "Delete selected keys"),
+    (
+        &["↑", "↓"],
+        "Move through the library (or type a name to jump to it)",
+    ),
+    (&["Enter", "F2"], "Edit the selected key"),
+    (&["Ctrl+C"], "Copy the selected key"),
+    (
+        &["Ctrl+B"],
+        "Add selected keys to the cart, or take them out",
+    ),
+    (&["Menu", "Shift+F10"], "Actions menu for the selected keys"),
     (&["Ctrl+L"], "Lock the vault"),
     (&["Esc"], "Close a dialog or the editor"),
     (&["F1", "Ctrl+/"], "Show keyboard shortcuts"),

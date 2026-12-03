@@ -236,6 +236,7 @@ pub fn sample_data() -> VaultData {
                 ownership,
                 fetched_at: base,
             });
+            data.prices.insert(app, demo_prices(app, base));
         }
         if name == "Stardew Valley" {
             k.platform = Platform::Gog;
@@ -248,7 +249,124 @@ pub fn sample_data() -> VaultData {
         data.keys.push(k);
     }
     data.trades.push(trade);
+    for (app, info) in demo_info(base) {
+        data.app_info.insert(app, info);
+    }
     data
+}
+
+/// Store details for a few demo games, written for screenshots (not Steam's text).
+fn demo_info(at: jiff::Timestamp) -> Vec<(u32, keykeeper_core::AppInfo)> {
+    use keykeeper_core::{AppInfo, DeckCompat};
+    /// app, name, developer, description, tags, release (unix), Deck
+    type Row = (
+        u32,
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static [&'static str],
+        i64,
+        DeckCompat,
+    );
+    let rows: [Row; 6] = [
+        (
+            1231880,
+            "Haiku, the Robot",
+            "Mister Morris Games",
+            "A small robot explores a broken mechanical world, upgrading itself and fighting corrupted machines on the way.",
+            &["Metroidvania", "Adventure", "Pixel Graphics", "Cute"],
+            1_651_154_399,
+            DeckCompat::Verified,
+        ),
+        (
+            1145360,
+            "Hades",
+            "Supergiant Games",
+            "Fight your way out of the underworld in a fast roguelike where every escape attempt moves the story forward.",
+            &["Roguelike", "Action", "Mythology", "Great Soundtrack"],
+            1_600_300_000,
+            DeckCompat::Verified,
+        ),
+        (
+            972660,
+            "Spiritfarer",
+            "Thunder Lotus Games",
+            "A cozy management game about caring for spirits on your boat before guiding them to the afterlife.",
+            &["Management", "Cozy", "Hand-drawn", "Emotional"],
+            1_597_708_800,
+            DeckCompat::Verified,
+        ),
+        (
+            553420,
+            "TUNIC",
+            "Andrew Shouldice",
+            "A tiny fox explores a land of secrets, piecing together a mysterious instruction manual as it goes.",
+            &["Adventure", "Souls-like", "Exploration", "Cute"],
+            1_647_302_400,
+            DeckCompat::Verified,
+        ),
+        (
+            1092790,
+            "Inscryption",
+            "Daniel Mullins Games",
+            "A deck-building roguelike wrapped in an escape room and a psychological horror story.",
+            &["Card Game", "Deckbuilding", "Horror", "Puzzle"],
+            1_634_860_800,
+            DeckCompat::Verified,
+        ),
+        (
+            653530,
+            "Return of the Obra Dinn",
+            "Lucas Pope",
+            "An insurance investigator boards a ghost ship and deduces the fate of every crew member.",
+            &["Mystery", "Detective", "Puzzle", "1-bit"],
+            1_539_734_400,
+            DeckCompat::Playable,
+        ),
+    ];
+    rows.into_iter()
+        .map(|(app, name, dev, desc, tags, released, deck)| {
+            (
+                app,
+                AppInfo {
+                    name: name.into(),
+                    description: desc.into(),
+                    developers: vec![dev.into()],
+                    tags: tags.iter().map(|t| t.to_string()).collect(),
+                    released: jiff::Timestamp::from_second(released).ok(),
+                    deck,
+                    header_url: None,
+                    capsule_url: None,
+                    fetched_at: at,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Made-up store prices so screenshots show the Deals column (not real data).
+fn demo_prices(app: u32, at: jiff::Timestamp) -> keykeeper_core::GamePrices {
+    use keykeeper_core::{GamePrices, Money, ShopPrice};
+    let regular = 999 + (app % 3) as u64 * 1000;
+    let usd = |c: u64| Money::new(c, "USD");
+    let shop = |name: &str, cut: u64| ShopPrice {
+        shop: name.into(),
+        price: usd(regular * (100 - cut) / 100),
+        regular: Some(usd(regular)),
+        cut: cut as u8,
+        url: Some(format!("https://isthereanydeal.com/steam/app/{app}/")),
+    };
+    let mut p = GamePrices::empty("US", at);
+    p.shops = vec![
+        shop("Steam", [0, 50, 0, 75][(app % 4) as usize]),
+        shop("Fanatical", [10, 35, 60][(app % 3) as usize]),
+        shop("GOG", [0, 10, 25, 40][(app % 4) as usize]),
+        shop("Humble Store", 15),
+    ];
+    p.sort_shops();
+    p.history_low = Some(usd(regular / 5));
+    p.keyshop_low = Some(usd(regular * 35 / 100));
+    p
 }
 
 /// Replace the screen with an unlocked demo session.
@@ -267,7 +385,13 @@ pub fn unlock(s: &mut AppState, data: VaultData) {
     ) {
         s.open_session(v, data);
     }
-    // Demo state never talks to GitHub.
+    // Screenshots use the default theme, whatever the user's config says (the light scene
+    // picks Light before unlocking).
+    if s.theme != crate::theme::ThemeId::Light {
+        s.theme = crate::theme::ThemeId::Midnight;
+    }
+    // Demo state never talks to GitHub or Steam.
+    s.mark_offline();
     s.updates.source = std::sync::Arc::new(crate::update::NoUpdates);
 }
 
@@ -286,4 +410,50 @@ pub fn offer_update(s: &mut AppState) {
     r.date = Some("2026-11-24".into());
     s.updates.status = crate::update_actions::CheckStatus::Available(version);
     s.updates.available = Some(r);
+}
+
+/// A match review with a few unmatched keys, for screenshots.
+pub fn match_review(s: &mut AppState) {
+    use crate::steam_actions::{MatchReview, ReviewRow};
+    use keykeeper_steam::AppMatch;
+    let Some(x) = s.session_mut() else { return };
+    let ids: Vec<uuid::Uuid> = x.rows.iter().take(3).copied().collect();
+    let m = |app_id: u32, name: &str| AppMatch {
+        app_id,
+        name: name.into(),
+    };
+    let rows = vec![
+        (
+            "Doom",
+            vec![
+                m(379720, "DOOM"),
+                m(2280, "Ultimate Doom"),
+                m(782330, "DOOM Eternal"),
+            ],
+            Some(379720),
+        ),
+        (
+            "Hitman Trilogy",
+            vec![
+                m(1659040, "HITMAN World of Assassination"),
+                m(236870, "HITMAN™"),
+            ],
+            None,
+        ),
+        ("Mystery Game (Steam key)", Vec::new(), None),
+    ];
+    x.match_review = Some(MatchReview {
+        rows: rows
+            .into_iter()
+            .zip(ids)
+            .map(|((name, matches, chosen), id)| ReviewRow {
+                key_ids: vec![id],
+                name: name.into(),
+                term: rune::TextEdit::new(name),
+                matches,
+                chosen,
+            })
+            .collect(),
+        open: None,
+    });
 }

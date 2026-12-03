@@ -11,9 +11,16 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod browser;
+mod bulk;
 mod config;
 mod demo;
 mod form;
+mod info;
+mod layout;
+mod library_actions;
+mod logging;
+mod price_actions;
 mod selftest;
 mod steam_actions;
 mod theme;
@@ -55,9 +62,96 @@ const SCENES: &[Scene] = &[
     ("library", |s| demo::unlock(s, demo::sample_data())),
     ("detail", |s| {
         demo::unlock(s, demo::sample_data());
-        if let Some(id) = s.session().and_then(|x| x.rows.get(1).copied()) {
+        let id = s.session().and_then(|x| {
+            x.rows.iter().copied().find(|id| {
+                x.repo.key(*id).is_some_and(|k| {
+                    k.status == keykeeper_core::KeyStatus::Available && k.steam_app_id.is_some()
+                })
+            })
+        });
+        if let Some(id) = id {
             s.open_key(id);
         }
+    }),
+    ("hover-card", |s| {
+        demo::unlock(s, demo::sample_data());
+        let id = s.session().and_then(|x| {
+            x.rows.iter().copied().find(|id| {
+                x.repo
+                    .key(*id)
+                    .is_some_and(|k| k.steam_app_id == Some(1231880))
+            })
+        });
+        if let Some(id) = id {
+            s.hover = Some(app::Hover {
+                key: id,
+                since: 0.0,
+                open: true,
+            });
+        }
+    }),
+    ("row-menu", |s| {
+        demo::unlock(s, demo::sample_data());
+        let id = s.session().and_then(|x| x.rows.get(4).copied());
+        if let Some(id) = id {
+            s.open_row_menu(id, Some(rune::PointerPress { x: 520.0, y: 380.0 }));
+            s.set_row_menu_status_open(true);
+        }
+    }),
+    ("bulk-edit", |s| {
+        demo::unlock(s, demo::sample_data());
+        if let Some(x) = s.session_mut() {
+            let ids = x.rows.iter().take(5).copied().collect();
+            x.bulk = Some(bulk::BulkForm::new(ids));
+        }
+        s.with_bulk(|b| b.add_tags = rune::TextEdit::new("humble-2026"));
+    }),
+    ("match-review", |s| {
+        demo::unlock(s, demo::sample_data());
+        demo::match_review(s);
+    }),
+    ("grouped", |s| {
+        demo::unlock(s, demo::sample_data());
+        s.toggle_group_by_bundle();
+        s.toggle_group("Fanatical Mystery");
+    }),
+    ("view-menu", |s| {
+        demo::unlock(s, demo::sample_data());
+        s.toggle_view_menu();
+        if let Some(x) = s.session_mut() {
+            x.view_columns_open = true;
+        }
+    }),
+    ("grid", |s| {
+        demo::unlock(s, demo::sample_data());
+        s.config.library.view = config::LibraryView::Grid;
+        let id = s.session().and_then(|x| x.rows.get(2).copied());
+        if let Some(id) = id {
+            s.select_card(id);
+        }
+    }),
+    ("datepick", |s| {
+        demo::unlock(s, demo::sample_data());
+        let id = s.session().and_then(|x| {
+            x.rows.iter().copied().find(|id| {
+                x.repo
+                    .key(*id)
+                    .is_some_and(|k| k.redemption_deadline.is_some() && k.steam_app_id.is_some())
+            })
+        });
+        if let Some(id) = id {
+            s.open_key(id);
+            s.toggle_date_pick("deadline");
+        }
+    }),
+    ("cart-button", |s| {
+        demo::unlock(s, demo::sample_data());
+        let ids: Vec<_> = s
+            .session()
+            .map(|x| x.rows.iter().take(3).copied().collect())
+            .unwrap_or_default();
+        s.add_to_cart(&ids);
+        s.toasts.clear();
     }),
     ("new-key", |s| {
         demo::unlock(s, demo::sample_data());
@@ -138,7 +232,7 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon-256.png");
 #[cfg(not(target_os = "macos"))]
 fn set_icon() {
     if let Err(e) = rune::set_app_icon(ICON_PNG) {
-        eprintln!("keykeeper: app icon: {e}");
+        log::warn!("app icon: {e}");
     }
 }
 
@@ -166,20 +260,25 @@ fn main() {
     if std::env::args().skip(1).any(|a| a == selftest::FLAG) {
         std::process::exit(selftest::run());
     }
+    logging::init(config::Config::log_dir());
     set_icon();
-    let theme = config::Config::default_path()
+    let cfg = config::Config::default_path()
         .map(|p| config::Config::load(&p))
-        .unwrap_or_default()
-        .theme();
+        .unwrap_or_default();
+    let theme = cfg.theme();
+    const MIN: (f32, f32) = (960.0, 620.0);
+    let size = cfg.window.map_or((1280.0, 800.0), |w| w.clamped(MIN));
+    let maximized = cfg.window.is_some_and(|w| w.maximized);
     let spec = AppSpec::<AppState> {
-        min_size: Some((960.0, 620.0)),
+        min_size: Some(MIN),
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
         scenes: SCENES,
-        ..AppSpec::new("KeyKeeper", (1280.0, 800.0), AppState::load, ui::view)
+        ..AppSpec::new("KeyKeeper", size, AppState::load, ui::view)
     };
     App::new(spec)
+        .maximized(maximized)
         .color_scheme(theme.color_scheme())
         .on_close(on_close)
         .run();

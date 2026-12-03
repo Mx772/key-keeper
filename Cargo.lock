@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "keykeeper-app"
-version = "0.2.1"
+version = "0.3.3"
 dependencies = [
  "base64 0.22.1",
  "cargo-packager-updater",
@@ -1971,6 +1971,7 @@ dependencies = [
  "jiff",
  "keykeeper-core",
  "keykeeper-steam",
+ "log",
  "minisign-verify",
  "rune",
  "rune-kit",
@@ -1987,9 +1988,10 @@ dependencies = [
 
 [[package]]
 name = "keykeeper-core"
-version = "0.2.1"
+version = "0.3.3"
 dependencies = [
  "argon2",
+ "blake2",
  "chacha20poly1305",
  "csv",
  "getrandom 0.4.3",
@@ -2007,8 +2009,9 @@ dependencies = [
 
 [[package]]
 name = "keykeeper-steam"
-version = "0.2.1"
+version = "0.3.3"
 dependencies = [
+ "log",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2948,9 +2951,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"

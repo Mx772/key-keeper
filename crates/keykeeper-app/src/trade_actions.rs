@@ -3,9 +3,11 @@
 
 use std::time::Duration;
 
+use keykeeper_core::import::values::parse_date;
+use keykeeper_core::links;
 use keykeeper_core::template::{self, KEY_VARS, TRADE_VARS, TemplateError};
-use keykeeper_core::trade::{parse_received, received_text};
-use keykeeper_core::{Templates, Trade, TradeSite, TradeStatus};
+use keykeeper_core::trade::{parse_received, received_text, trade_day};
+use keykeeper_core::{DateFormat, Templates, Trade, TradeSite, TradeStatus};
 use rune::{TextEdit, Tx};
 use uuid::Uuid;
 
@@ -18,12 +20,17 @@ pub struct TradeForm {
     pub site: TradeSite,
     pub partner: TextEdit,
     pub partner_url: TextEdit,
+    /// The name last read from the profile link; typing another name stops the auto-fill.
+    pub auto_partner: Option<String>,
     pub trade_url: TextEdit,
     pub received: TextEdit,
     pub notes: TextEdit,
     pub add_received: bool,
     pub site_open: bool,
     pub show_keys: bool,
+    /// The day it happened (completed, else sent), as typed or picked.
+    pub date: TextEdit,
+    pub date_pick: Option<crate::ui::DatePick>,
 }
 
 fn opt(e: &TextEdit) -> Option<String> {
@@ -33,12 +40,16 @@ fn opt(e: &TextEdit) -> Option<String> {
 }
 
 impl TradeForm {
-    pub fn from_trade(t: &Trade, add_received_default: bool) -> TradeForm {
+    pub fn from_trade(t: &Trade, add_received_default: bool, fmt: DateFormat) -> TradeForm {
         TradeForm {
             trade_id: t.id,
             site: t.site.clone(),
             partner: TextEdit::new(t.partner_name.clone()),
             partner_url: TextEdit::new(t.partner_profile_url.clone().unwrap_or_default()),
+            auto_partner: t
+                .partner_profile_url
+                .as_deref()
+                .and_then(links::profile_name),
             trade_url: TextEdit::new(t.trade_url.clone().unwrap_or_default()),
             received: TextEdit::new(received_text(&t.received)),
             notes: TextEdit::new(t.notes.clone()),
@@ -49,7 +60,27 @@ impl TradeForm {
             },
             site_open: false,
             show_keys: false,
+            date: TextEdit::new(fmt.format(trade_day(t, &jiff::tz::TimeZone::system()))),
+            date_pick: None,
         }
+    }
+
+    /// The profile link changed: fill in the partner's name from it, unless one was typed.
+    pub fn fill_partner(&mut self) {
+        let Some(name) = links::profile_name(&self.partner_url.text) else {
+            return;
+        };
+        let current = self.partner.text.trim();
+        if current.is_empty() || self.auto_partner.as_deref() == Some(current) {
+            self.partner = TextEdit::new(name.clone());
+            self.auto_partner = Some(name);
+        }
+    }
+
+    /// The typed date, when it's a valid one different from the trade's.
+    pub fn new_date(&self, t: &Trade, fmt: DateFormat) -> Option<jiff::civil::Date> {
+        let d = parse_date(&self.date.text, fmt).ok().flatten()?;
+        (d != trade_day(t, &jiff::tz::TimeZone::system())).then_some(d)
     }
 
     /// `t` with this form's details written in. A recognised trade link sets the site.
@@ -81,6 +112,7 @@ impl TradeForm {
 pub struct TemplatesUi {
     pub checkout: TextEdit,
     pub rep: TextEdit,
+    pub have: TextEdit,
 }
 
 impl TemplatesUi {
@@ -88,7 +120,12 @@ impl TemplatesUi {
         TemplatesUi {
             checkout: TextEdit::new(t.checkout_line.clone()),
             rep: TextEdit::new(t.rep.clone()),
+            have: TextEdit::new(t.have_line.clone()),
         }
+    }
+
+    pub fn have_errors(&self) -> Vec<TemplateError> {
+        template::check(&self.have.text, &[template::HAVE_VARS])
     }
 
     pub fn checkout_errors(&self) -> Vec<TemplateError> {
@@ -103,6 +140,7 @@ impl TemplatesUi {
         Templates {
             checkout_line: self.checkout.text.clone(),
             rep: self.rep.text.clone(),
+            have_line: self.have.text.clone(),
         }
     }
 }
@@ -125,6 +163,8 @@ pub fn sample_var(name: &str, date: &str) -> Option<String> {
             "count" => "2",
             "games" => "Undertale, Celeste",
             "received" => "Tunic, A Short Hike",
+            "rating" => "94%",
+            "price" => "$4.99",
             _ => return None,
         }
         .to_string(),
@@ -132,6 +172,16 @@ pub fn sample_var(name: &str, date: &str) -> Option<String> {
 }
 
 impl Session {
+    /// Reread the key editor's key if it's one of `ids`, which just changed.
+    pub fn reload_key_form(&mut self, ids: &[Uuid]) {
+        if let Some(t) = self.form.as_ref().and_then(|f| f.target)
+            && ids.contains(&t)
+            && let Some(k) = self.repo.key(t)
+        {
+            self.form = Some(crate::form::KeyForm::from_key(k, self.date_format()));
+        }
+    }
+
     /// The trade the current page edits: the cart on Cart, the selection on Trades.
     pub fn form_target(&self) -> Option<Uuid> {
         match self.page {
@@ -150,8 +200,15 @@ impl Session {
             return;
         };
         let updated = form.apply(t);
+        let date = (t.status != TradeStatus::Draft)
+            .then(|| form.new_date(t, self.date_format()))
+            .flatten();
+        let id = t.id;
         if updated != *t {
             let _ = self.repo.update_trade_details(updated);
+        }
+        if let Some(d) = date {
+            let _ = self.repo.set_trade_date(id, d);
         }
     }
 
@@ -163,9 +220,10 @@ impl Session {
         }
         self.sync_trade_form();
         let default = self.settings().add_received_to_library;
+        let fmt = self.date_format();
         self.trade_form = target
             .and_then(|id| self.repo.trade(id))
-            .map(|t| TradeForm::from_trade(t, default));
+            .map(|t| TradeForm::from_trade(t, default, fmt));
         true
     }
 }
@@ -175,6 +233,10 @@ impl AppState {
         if let Some(form) = self.session_mut().and_then(|s| s.trade_form.as_mut()) {
             f(form);
         }
+    }
+
+    pub fn fill_trade_partner(&mut self) {
+        self.with_trade_form(TradeForm::fill_partner);
     }
 
     pub fn set_trade_site(&mut self, site: TradeSite) {
@@ -204,13 +266,10 @@ impl AppState {
         let Some(s) = self.session_mut() else { return };
         let res = s.repo.add_to_cart(ids);
         s.table.clear_selection();
-        let fmt = s.date_format();
-        if let Some(form) = &s.form
-            && let Some(t) = form.target
-            && ids.contains(&t)
-            && let Some(k) = s.repo.key(t)
-        {
-            s.form = Some(crate::form::KeyForm::from_key(k, fmt));
+        s.reload_key_form(ids);
+        let undoable = res.added > 0;
+        if undoable {
+            self.cart_bump_pending = true;
         }
         let msg = match (res.added, res.skipped) {
             (0, _) => {
@@ -219,7 +278,72 @@ impl AppState {
             (n, 0) => format!("Added {n} to cart"),
             (n, k) => format!("Added {n} to cart, skipped {k} unavailable"),
         };
-        self.toast(msg);
+        self.toast_undo(msg, undoable);
+    }
+
+    /// Mark keys as redeemed on my own account today (they leave the cart if they were in it).
+    /// With `open_steam`, a single Steam key also opens Steam's activation page with it filled in.
+    pub fn redeem_self(&mut self, ids: &[Uuid], open_steam: bool, tx: &mut Tx) {
+        let Some(s) = self.session_mut() else { return };
+        let url = match ids {
+            [id] if open_steam => s.repo.key(*id).and_then(|k| k.steam_register_url()),
+            _ => None,
+        };
+        let done = s.repo.redeem_keys(ids, today());
+        let fmt = s.date_format();
+        if let Some(f) = s.form.as_mut()
+            && let Some(t) = f.target
+            && done.contains(&t)
+            && let Some(k) = s.repo.key(t)
+        {
+            *f = crate::form::KeyForm::from_key(k, fmt);
+        }
+        if s.repo.cart().is_none() {
+            s.trade_form = None;
+        }
+        let name = match done.as_slice() {
+            [one] => s.repo.key(*one).map(|k| k.game_name.clone()),
+            _ => None,
+        };
+        if done.is_empty() {
+            self.toast("Nothing to redeem — those keys are already gone or in a sent trade");
+            return;
+        }
+        if let Some(url) = url {
+            let _ = tx.open_url(&url);
+        }
+        self.toast_undo(
+            match name {
+                Some(n) => format!("Marked {n} as redeemed today"),
+                None => format!("Marked {} keys as redeemed today", done.len()),
+            },
+            true,
+        );
+    }
+
+    pub fn ask_redeem_cart(&mut self) {
+        if let Some(s) = self.session_mut()
+            && s.repo.cart_len() > 0
+        {
+            s.confirm = Some(Confirm::RedeemCart);
+        }
+    }
+
+    pub(crate) fn redeem_cart_now(&mut self) {
+        let Some(s) = self.session_mut() else { return };
+        s.sync_trade_form();
+        let ids = s.repo.cart().map(|c| c.key_ids.clone()).unwrap_or_default();
+        let done = s.repo.redeem_keys(&ids, today());
+        s.trade_form = None;
+        s.refresh_trade_form();
+        let n = done.len();
+        self.toast_undo(
+            format!(
+                "Self-checkout: {n} key{} marked redeemed today",
+                if n == 1 { "" } else { "s" }
+            ),
+            n > 0,
+        );
     }
 
     pub fn remove_from_cart(&mut self, id: Uuid) {
@@ -361,7 +485,11 @@ impl AppState {
 
     pub fn save_templates(&mut self) {
         let Some(s) = self.session_mut() else { return };
-        if !s.templates_ui.checkout_errors().is_empty() || !s.templates_ui.rep_errors().is_empty() {
+        let t = &s.templates_ui;
+        if !t.checkout_errors().is_empty()
+            || !t.rep_errors().is_empty()
+            || !t.have_errors().is_empty()
+        {
             return;
         }
         s.repo.set_templates(s.templates_ui.to_templates());
@@ -382,7 +510,7 @@ mod tests {
     #[test]
     fn form_apply_detects_site_from_link() {
         let t = Trade::new();
-        let mut f = TradeForm::from_trade(&t, true);
+        let mut f = TradeForm::from_trade(&t, true, DateFormat::MonthDayYear);
         assert!(f.add_received, "drafts take the settings default");
         f.trade_url = TextEdit::new("https://www.steamtrades.com/trade/abc/");
         f.partner = TextEdit::new("  lumen ");
@@ -397,6 +525,26 @@ mod tests {
     }
 
     #[test]
+    fn profile_link_fills_in_the_partner() {
+        let mut f = TradeForm::from_trade(&Trade::new(), true, DateFormat::MonthDayYear);
+        let link = |f: &mut TradeForm, url: &str| {
+            f.partner_url = TextEdit::new(url);
+            f.fill_partner();
+            f.partner.text.to_string()
+        };
+        assert_eq!(link(&mut f, "https://lestrades.com/@rev"), "rev");
+        assert_eq!(link(&mut f, "https://lestrades.com/@revcat/"), "revcat");
+        assert_eq!(link(&mut f, ""), "revcat", "kept when the link goes");
+        assert_eq!(link(&mut f, "https://lestrades.com/@lumen/"), "lumen");
+        f.partner = TextEdit::new("My friend");
+        assert_eq!(
+            link(&mut f, "https://lestrades.com/@revcat/"),
+            "My friend",
+            "a typed name stays"
+        );
+    }
+
+    #[test]
     fn template_editor_validation() {
         let mut ui = TemplatesUi::from(&Templates::default());
         assert!(ui.checkout_errors().is_empty() && ui.rep_errors().is_empty());
@@ -408,7 +556,7 @@ mod tests {
 
     #[test]
     fn sample_vars_cover_every_variable() {
-        for v in KEY_VARS.iter().chain(TRADE_VARS) {
+        for v in KEY_VARS.iter().chain(TRADE_VARS).chain(template::HAVE_VARS) {
             assert!(sample_var(v, "1/7/2026").is_some(), "{v}");
         }
     }
