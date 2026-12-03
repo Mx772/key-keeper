@@ -54,7 +54,7 @@ pub fn banner(u: &Updates, k: &Kit) -> Option<El> {
                     s.show_update_notes(true)
                 }))
                 .child(primary(k, "update-install", "Update", true, |s, _| {
-                    s.start_update()
+                    s.show_update_notes(true)
                 })),
             false,
         ),

@@ -1472,6 +1472,9 @@ fn update_saves_the_vault_downloads_installs_and_quits() {
     assert!(rt.state.session().unwrap().is_dirty());
 
     click(&mut rt, "update-install");
+    assert!(rt.find("update-notes-text").is_some());
+    assert!(matches!(rt.state.updates.phase, Phase::Idle));
+    click(&mut rt, "update-notes-install");
     assert!(
         !rt.state.session().unwrap().is_dirty(),
         "saved before downloading"
@@ -1505,6 +1508,9 @@ fn bad_signature_is_refused_and_explained() {
     rt.update(|s, _| s.check_for_updates(true));
     settle_updates(&mut rt, 0.0);
     click(&mut rt, "update-install");
+    assert!(rt.find("update-notes-text").is_some());
+    assert!(matches!(rt.state.updates.phase, Phase::Idle));
+    click(&mut rt, "update-notes-install");
     settle_updates(&mut rt, 0.0);
     assert!(src.installed.lock().unwrap().is_empty(), "never installed");
     assert!(rt.shell_request.is_none(), "still running");
