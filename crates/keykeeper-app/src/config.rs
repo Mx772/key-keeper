@@ -126,6 +126,11 @@ impl Config {
         dirs().map(|d| d.data_dir().join("logs"))
     }
 
+    /// Where "Get the extension" puts the browser extension.
+    pub fn extension_dir() -> Option<PathBuf> {
+        dirs().map(|d| d.data_dir().join("extension"))
+    }
+
     /// A missing or unreadable file gives the defaults; config is never worth refusing to start
     /// over. A file that doesn't parse is first copied to `config.toml.bad`, so the settings in
     /// it aren't lost when the defaults are saved over it.

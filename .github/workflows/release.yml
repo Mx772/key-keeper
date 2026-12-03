@@ -134,6 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          (cd extension && zip -r ../upload/KeyKeeper_browser-extension.zip .)
           ls -la upload
           (cd upload && sha256sum * > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" upload/* \

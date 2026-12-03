@@ -458,6 +458,8 @@ pub struct ApiKeys {
     pub steam: Option<Secret>,
     pub itad: Option<Secret>,
     pub gg_deals: Option<Secret>,
+    /// Pairing code of the browser extension; `None` turns the link off.
+    pub browser: Option<Secret>,
 }
 
 #[cfg(test)]
