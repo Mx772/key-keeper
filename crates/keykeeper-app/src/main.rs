@@ -11,6 +11,7 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod browser;
 mod bulk;
 mod config;
 mod demo;

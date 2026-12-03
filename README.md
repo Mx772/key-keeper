@@ -25,6 +25,9 @@ Built in Rust with the [RUNE](https://github.com/anomalyco/rune) GPU UI framewor
 - **Trading.**
   - Add keys to a cart (a floating cart button shows the count) and copy the checkout text (`{name}: {key}` by default).
   - Record the partner, trade link and what you receive. Mark the trade as sent, then complete it: your keys become *Traded*, and received games can be added to your library.
+  - Paste the partner's profile link (`https://lestrades.com/@revcat/`) and their name is filled in.
+  - Trades are titled by the games in them ("Undertale +1 → Tunic") and can be searched by partner, game, key, notes, status or date.
+  - **Browser extension:** an accepted Lestrade's offer fills the cart by itself (see [Browser extension](#browser-extension-optional)).
   - Set the date a trade happened (typed or from a calendar), for example for trades imported from a spreadsheet. Its traded keys get the same date.
   - Generate a steamtrades reputation post.
   - **Copy have list** copies the names of the tradable keys in view (never the keys), one line per game with copies merged ("Tunic x2"), for a trading site's "have" list.
@@ -87,7 +90,7 @@ On macOS, use ⌘ wherever this list says Ctrl. Press **F1** (or **Ctrl+/**) in 
 
 | Shortcut | Action |
 |---|---|
-| Ctrl+F | Search the library |
+| Ctrl+F | Search the library (or your trades, on Trades) |
 | Ctrl+N | New key |
 | Ctrl+I | Import keys |
 | Ctrl+S | Save the open key |
@@ -164,6 +167,16 @@ The app icon's source is `crates/keykeeper-app/assets/icon.svg`. After editing i
 
 Only needed to check which games you already own. Create one at <https://steamcommunity.com/dev/apikey>. The form asks for a domain name; any value (e.g. `localhost`) works. The key is stored inside your encrypted vault.
 
+## Browser extension (optional)
+
+For Firefox 128+ and Chrome/Edge 121+. Opening an offer you've just had accepted on lestrades.com fills KeyKeeper's cart: a key for each game you give, the partner, the trade link and what you receive. Any other offer of yours has a **Send to KeyKeeper** button. Games you have no key for are listed in the trade's notes.
+
+1. In KeyKeeper, choose **Settings › Browser extension › Get the extension**. It opens the extension's folder. (It's also in each release as `KeyKeeper_browser-extension.zip`.) After updating KeyKeeper, do this again and reload the extension in your browser.
+2. **Chrome/Edge:** open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick the folder. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `manifest.json`. Firefox forgets it on restart until the extension is signed by Mozilla.
+3. In KeyKeeper, turn on **Settings › Browser extension** and copy the pairing code into the extension's options.
+
+KeyKeeper listens on `127.0.0.1:47615` only while this is on and the vault is unlocked. It only accepts requests with the pairing code, and never sends your keys to the browser. If KeyKeeper is locked or the cart already holds another trade, the page keeps trying while it's open.
+
 ## Project layout
 
 | Crate | What it does |
@@ -171,6 +184,8 @@ Only needed to check which games you already own. Create one at <https://steamco
 | `crates/keykeeper-core` | Model, encrypted vault, import/export, search, trades, templates. No GUI and no network. |
 | `crates/keykeeper-steam` | Steam store and Web API clients behind a trait (tests use recorded responses). |
 | `crates/keykeeper-app` | The RUNE desktop app. `src/tests.rs` drives the real UI headlessly. |
+
+The browser extension is in `extension/` (plain JavaScript, no build step).
 
 ## License
 

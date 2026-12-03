@@ -596,20 +596,15 @@ fn empty_state(k: &Kit) -> El {
         )
 }
 
-/// The game name as a link to its Steam page. Only the text is the link, so a press on the rest
-/// of the cell still selects the row.
+/// The small icon after a game's name that opens its Steam page. Only the icon is the link, so a
+/// press on the name selects the row.
 fn name_link(k: &Kit, key: &GameKey, url: String) -> El {
-    row()
-        .key(format!("name-link-{}", key.id))
+    el().key(format!("name-link-{}", key.id))
         .role("link")
         .label(format!("{} on Steam", key.game_name))
-        .min_w(0.0)
-        .max_w(10_000.0)
-        .h(22.0)
-        .pr(4.0)
-        .gap(5.0)
+        .size(22.0, 22.0)
+        .center()
         .radius(5.0)
-        .center_y()
         .hover(k.c.bg_accent.alpha(0.16))
         .cursor(rune::Cursor::Pointer)
         .help("Open on Steam")
@@ -617,32 +612,16 @@ fn name_link(k: &Kit, key: &GameKey, url: String) -> El {
             let _ = tx.open_url(&url);
         })
         .child(
-            text(key.game_name.clone())
-                .font(k.ty.ui)
-                .color(k.c.text_strong)
-                .truncate()
-                .min_w(0.0)
-                .a11y_hidden(),
-        )
-        .child(
             rune::icon(&super::EXTERNAL, 12.0)
                 .color(k.c.text_accent)
                 .a11y_hidden(),
         )
 }
 
-/// The name cell: a Steam link when the game has an app id. Resting the pointer on it opens the
+/// The name cell, with a Steam link when the game has an app id. Resting the pointer on it opens the
 /// details card (see `card::hover_card`).
 fn name_cell(k: &Kit, key: &GameKey) -> El {
     let id = key.id;
-    let inner = match key.steam_url() {
-        Some(url) => name_link(k, key, url),
-        None => text(key.game_name.clone())
-            .font(k.ty.ui)
-            .color(k.c.text_strong)
-            .truncate()
-            .min_w(0.0),
-    };
     row()
         .key(format!("name-{id}"))
         .min_w(0.0)
@@ -650,7 +629,15 @@ fn name_cell(k: &Kit, key: &GameKey) -> El {
         .on_hover_change(move |s: &mut AppState, inside, tx: &mut Tx| {
             s.hover_key(id, inside, tx.clock());
         })
-        .child(inner)
+        .child(
+            text(key.game_name.clone())
+                .font(k.ty.ui)
+                .color(k.c.text_strong)
+                .truncate()
+                .shrink()
+                .min_w(0.0),
+        )
+        .children(key.steam_url().map(|url| name_link(k, key, url)))
 }
 
 /// Best current price and its store; hover lists every store, press opens the best deal.
@@ -730,18 +717,17 @@ fn deal_cell(k: &Kit, id: Uuid, p: &keykeeper_core::GamePrices) -> El {
     e
 }
 
-/// A price that opens `url` when pressed, right-aligned like the other number columns.
+/// A price that opens `url` when pressed. Only as wide as the price, so the rest of the cell
+/// selects the row.
 fn price_link(k: &Kit, key: String, label: String, url: Option<String>) -> El {
     let mut e = row()
         .key(key)
-        .w_full()
         .min_w(0.0)
         .h(22.0)
         .px(4.0)
         .gap(6.0)
         .radius(5.0)
-        .center_y()
-        .child(spacer());
+        .center_y();
     if let Some(url) = url {
         e = e
             .role("link")

@@ -178,15 +178,16 @@ pub fn canonical_label(keys: &[GameKey], field: LabelField, value: &str) -> Stri
 pub fn game_identity(k: &GameKey) -> String {
     match k.steam_app_id {
         Some(a) => format!("app:{a}"),
-        None => format!(
-            "name:{}",
-            k.game_name
-                .chars()
-                .filter(|c| c.is_alphanumeric())
-                .flat_map(char::to_lowercase)
-                .collect::<String>()
-        ),
+        None => format!("name:{}", name_identity(&k.game_name)),
     }
+}
+
+/// A game name in lowercase with only letters and digits.
+pub fn name_identity(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 impl Query {

@@ -1764,6 +1764,106 @@ fn game_names_with_a_steam_id_link_to_the_store() {
     rt.take_url_requests();
     click(&mut rt, &format!("name-link-{}", key.id));
     assert_eq!(rt.take_url_requests(), [key.steam_url().unwrap()]);
+
+    // The name itself selects the row.
+    let id = key.id.to_string();
+    assert!(!rt.state.session().unwrap().table.is_selected(&id));
+    let (x, y) = rt.find(&format!("name-{id}")).unwrap();
+    rt.pointer_down(x - 12.0, y);
+    rt.pointer_up(x - 12.0, y);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.take_url_requests().is_empty());
+    assert!(rt.state.session().unwrap().table.is_selected(&id));
+}
+
+#[test]
+fn trades_can_be_searched() {
+    let mut rt = demo_rt();
+    click(&mut rt, "nav-trades");
+    let id = rt.state.session().unwrap().repo.trades()[0].id;
+    let item = format!("trade-{id}");
+    assert!(rt.find(&item).is_some());
+    rt.key(ctrl('f'));
+    rt.frame(1.0 / 60.0);
+    rt.paste("lumen undertale");
+    rt.frame(1.0 / 60.0);
+    let s = rt.state.session().unwrap();
+    assert_eq!(s.trade_search.text, "lumen undertale");
+    assert!(rt.find(&item).is_some());
+    rt.paste(" nope");
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find(&item).is_none());
+    assert!(rt.find("trades-no-matches").is_some());
+}
+
+#[test]
+fn the_browser_extension_fills_the_cart() {
+    use std::io::{Read, Write};
+    let mut rt = demo_rt();
+    rt.update(|s, _| {
+        s.offline = false;
+        s.browser.port = 0;
+        s.clear_cart();
+        s.toggle_browser_link();
+    });
+    poll(&mut rt, 0.0);
+    let addr = rt.state.browser.link.as_ref().expect("listening").addr;
+    let id = available_ids(&rt, 1)[0];
+    let repo = &rt.state.session().unwrap().repo;
+    let code = repo.api_keys().browser.clone().unwrap();
+    let game = repo.key(id).unwrap().game_name.clone();
+    let body = format!(
+        r#"{{"url":"https://lestrades.com/offer/1/","partner_url":"https://lestrades.com/@revcat/","give":[{{"name":"{game}"}}],"get":[{{"name":"Balatro"}}]}}"#
+    );
+    let post = |rt: &mut Runtime<AppState>, code: &str| {
+        let req = format!(
+            "POST /offer HTTP/1.1\r\nAuthorization: Bearer {code}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let t = std::thread::spawn(move || {
+            let mut c = std::net::TcpStream::connect(addr).unwrap();
+            c.write_all(req.as_bytes()).unwrap();
+            let mut out = String::new();
+            c.read_to_string(&mut out).unwrap();
+            out
+        });
+        while !t.is_finished() {
+            poll(rt, 0.0);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        t.join().unwrap()
+    };
+    assert!(post(&mut rt, "wrong").starts_with("HTTP/1.1 401"));
+    assert_eq!(rt.state.session().unwrap().repo.cart_len(), 0);
+
+    let ok = post(&mut rt, code.expose());
+    assert!(ok.contains("1 key in the cart"), "{ok}");
+    let s = rt.state.session().unwrap();
+    assert_eq!((s.page, s.repo.cart_len()), (Page::Cart, 1));
+    let form = s.trade_form.as_ref().expect("cart form");
+    assert_eq!(form.partner.text, "revcat");
+    assert_eq!(form.received.text, "Balatro");
+    assert!(post(&mut rt, code.expose()).contains("already in KeyKeeper"));
+
+    // Locking stops listening.
+    rt.update(|s, tx| s.lock(tx));
+    poll(&mut rt, 0.0);
+    assert!(rt.state.browser.link.is_none());
+}
+
+#[test]
+fn partner_profile_link_fills_in_their_name() {
+    let mut rt = demo_rt();
+    let ids = available_ids(&rt, 1);
+    rt.update(|s, _| s.add_to_cart(&ids));
+    poll(&mut rt, 0.0);
+    click(&mut rt, "nav-cart");
+    poll(&mut rt, 0.0);
+    click(&mut rt, "trade-partner-url");
+    rt.paste("https://lestrades.com/@revcat/");
+    rt.frame(1.0 / 60.0);
+    let form = rt.state.session().unwrap().trade_form.as_ref().unwrap();
+    assert_eq!(form.partner.text, "revcat");
 }
 
 #[test]
