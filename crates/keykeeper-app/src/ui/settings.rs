@@ -506,6 +506,7 @@ pub fn view(s: &AppState, sess: &Session, k: &Kit, _overlays: &mut Vec<El>) -> E
                             settings_column("settings-services")
                                 .child(steam)
                                 .child(prices)
+                                .child(browser(s, sess, k))
                                 .child(templates)
                                 .child(diagnostics(s, k)),
                         ),
@@ -525,6 +526,65 @@ fn settings_column(key: &str) -> El {
 
 /// Narrower than this, the columns stack.
 const SETTINGS_COLUMN_MIN: f32 = 460.0;
+
+/// The browser extension's link: on or off, and its pairing code.
+fn browser(s: &AppState, sess: &Session, k: &Kit) -> El {
+    let on = sess.repo.api_keys().browser.is_some();
+    let mut buttons = hstack().child(
+        el().key("browser-toggle").child(
+            Button::new(if on { "Turn off" } else { "Turn on" })
+                .variant(ButtonVariant::Outline)
+                .on_press(|s: &mut AppState| s.toggle_browser_link())
+                .build(k),
+        ),
+    );
+    buttons = buttons.child(
+        el().key("browser-get").child(
+            Button::new("Get the extension")
+                .variant(ButtonVariant::Outline)
+                .help("Opens its folder, ready to load in your browser")
+                .on_press_tx(|s: &mut AppState, tx: &mut Tx| s.get_extension(tx))
+                .build(k),
+        ),
+    );
+    if on {
+        buttons = buttons.child(primary(
+            k,
+            "browser-copy-code",
+            "Copy pairing code",
+            true,
+            |s, tx| s.copy_browser_code(tx),
+        ));
+    }
+    let status = match (&s.browser.error, on) {
+        (Some(e), true) => format!("Couldn't start, retrying: {e}"),
+        (None, true) => "On while the vault is unlocked.".into(),
+        (_, false) => "Off.".into(),
+    };
+    card(
+        k,
+        "settings-browser",
+        "Browser extension",
+        col()
+            .gap(14.0)
+            .child(
+                muted(
+                    k,
+                    "Fills your cart from an accepted Lestrade's offer. The extension talks to KeyKeeper on this computer only, and never gets your keys.",
+                )
+                .wrap(),
+            )
+            .child(buttons)
+            .child(
+                muted(
+                    k,
+                    "To install: in Chrome or Edge, open chrome://extensions, turn on Developer mode and use Load unpacked on the folder. In Firefox, open about:debugging#/runtime/this-firefox, choose Load Temporary Add-on and pick manifest.json.",
+                )
+                .wrap(),
+            )
+            .child(muted(k, status).key("browser-status").wrap()),
+    )
+}
 
 /// The activity log: recent lines, export, and the folder it lives in.
 fn diagnostics(s: &AppState, k: &Kit) -> El {

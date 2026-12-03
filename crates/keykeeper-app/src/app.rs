@@ -206,6 +206,7 @@ pub struct Session {
     pub settings_ui: SettingsUi,
     pub trade_form: Option<TradeForm>,
     pub selected_trade: Option<Uuid>,
+    pub trade_search: TextEdit,
     pub templates_ui: TemplatesUi,
     pub candidates: Option<Candidates>,
     /// "Match on Steam" results without an exact match, for the user to pick from.
@@ -276,6 +277,7 @@ impl Session {
             settings_ui: SettingsUi::default(),
             trade_form: None,
             selected_trade: None,
+            trade_search: TextEdit::default(),
             templates_ui: TemplatesUi::from(&templates),
             candidates: None,
             match_review: None,
@@ -391,6 +393,7 @@ pub struct AppState {
     pub last_activity: f64,
     pending: Arc<Mutex<Option<UnlockResult>>>,
     pub waker: Option<rune::Waker>,
+    pub browser: crate::browser::Browser,
     /// Fallback target for text-field accessors when their screen isn't showing.
     pub scratch: TextEdit,
     pub scratch_table: TableState,
@@ -448,6 +451,7 @@ impl AppState {
             last_activity: 0.0,
             pending: Arc::new(Mutex::new(None)),
             waker: None,
+            browser: crate::browser::Browser::default(),
             scratch: TextEdit::default(),
             scratch_table: TableState::new(),
             steam: Arc::new(keykeeper_steam::Steam::new(keykeeper_steam::UreqHttp::new())),
@@ -756,6 +760,7 @@ impl AppState {
         self.poll_layout(now, tx);
         changed |= self.poll_hover(now, tx);
         changed |= self.poll_updates(now, tx);
+        changed |= self.poll_browser(now, tx);
         if std::mem::take(&mut self.cart_bump_pending) {
             self.cart_bump_until = now + 0.3;
             changed = true;
@@ -873,7 +878,7 @@ impl AppState {
 
     // ── clipboard ──
 
-    fn copy_secret_text(&mut self, text: String, tx: &mut Tx) {
+    pub(crate) fn copy_secret_text(&mut self, text: String, tx: &mut Tx) {
         let secs = self
             .session()
             .map_or(30, |s| s.settings().clipboard_clear_secs);
@@ -1461,6 +1466,10 @@ impl AppState {
         }
         match &e.key {
             rune::Key::Command(c) if ctrl => match c.to_ascii_lowercase() {
+                'f' if self.session().is_some_and(|s| s.page == Page::Trades) => {
+                    tx.focus("trade-search", true);
+                    true
+                }
                 'f' => {
                     self.go(Page::Library);
                     tx.focus("search", true);

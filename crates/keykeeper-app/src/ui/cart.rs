@@ -104,13 +104,13 @@ pub fn details_form(
         .child(field(
             k,
             "Partner profile",
-            input(
-                k,
-                "trade-partner-url",
-                &form.partner_url,
-                "https://…",
-                |f| &mut f.partner_url,
-            ),
+            TextInput::new(&form.partner_url)
+                .placeholder("https://lestrades.com/@…")
+                .width(None)
+                .on_edit(|s: &mut AppState| trade_edit(s, |f| &mut f.partner_url))
+                .on_change(|s: &mut AppState, _: &mut Tx| s.fill_trade_partner())
+                .build(k)
+                .key("trade-partner-url"),
             None,
         ))
         .child(field(

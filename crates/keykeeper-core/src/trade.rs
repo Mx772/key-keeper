@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::import::split_line;
 use crate::model::{DateFormat, GameKey, KeyStatus, Platform, ReceivedItem, Trade, TradeStatus};
 use crate::repo::Repo;
-use crate::secret::Secret;
+use crate::secret::{Secret, normalize_key};
 use crate::template::{self, TemplateError};
 
 /// A date with no time of day (imported or picked) is stored as midnight UTC.
@@ -97,7 +97,61 @@ pub fn received_text(items: &[ReceivedItem]) -> String {
         .join("\n")
 }
 
+/// The first `max` of `names`, then how many more there are: "Undertale, Celeste +3".
+fn short_list(names: &[&str], max: usize) -> String {
+    let mut s = names[..names.len().min(max)].join(", ");
+    if names.len() > max {
+        s.push_str(&format!(" +{}", names.len() - max));
+    }
+    s
+}
+
 impl Repo {
+    /// What was traded, to tell trades with the same partner apart: "Undertale +1 → Tunic".
+    /// Without any games, the partner's name.
+    pub fn trade_title(&self, t: &Trade) -> String {
+        let keys = self.trade_keys(t);
+        let given: Vec<&str> = keys.iter().map(|k| k.game_name.as_str()).collect();
+        let got: Vec<&str> = t.received.iter().map(|r| r.game_name.as_str()).collect();
+        match (given.is_empty(), got.is_empty()) {
+            (false, false) => format!("{} → {}", short_list(&given, 1), short_list(&got, 1)),
+            (false, true) => short_list(&given, 2),
+            (true, false) => format!("Received {}", short_list(&got, 2)),
+            (true, true) if t.partner_name.is_empty() => "Unnamed trade".into(),
+            (true, true) => format!("Trade with {}", t.partner_name),
+        }
+    }
+
+    /// Whether every word of `text` is somewhere in the trade: partner, links, site, status,
+    /// notes, date, games on either side, or (5+ characters) one of their keys.
+    pub fn trade_matches(&self, t: &Trade, text: &str) -> bool {
+        let keys = self.trade_keys(t);
+        let mut hay = vec![
+            t.partner_name.clone(),
+            t.partner_profile_url.clone().unwrap_or_default(),
+            t.trade_url.clone().unwrap_or_default(),
+            t.site.label().to_string(),
+            format!("{:?}", t.status),
+            t.notes.clone(),
+            self.settings()
+                .date_format
+                .format(trade_day(t, &jiff::tz::TimeZone::system())),
+        ];
+        hay.extend(keys.iter().map(|k| k.game_name.clone()));
+        hay.extend(t.received.iter().map(|r| r.game_name.clone()));
+        let hay = hay.join("\n").to_lowercase();
+        text.split_whitespace().all(|term| {
+            let norm = normalize_key(term);
+            hay.contains(&term.to_lowercase())
+                || (norm.len() >= 5
+                    && keys
+                        .iter()
+                        .map(|k| &k.key)
+                        .chain(t.received.iter().filter_map(|r| r.key.as_ref()))
+                        .any(|k| k.normalized().contains(&norm)))
+        })
+    }
+
     /// The cart: the (single) draft trade, if any.
     pub fn cart(&self) -> Option<&Trade> {
         self.trades()
@@ -114,25 +168,33 @@ impl Repo {
         })
     }
 
+    /// Put the tradeable keys among `ids` into `cart`. Returns them, reserved.
+    pub(crate) fn reserve(&self, cart: &mut Trade, ids: &[Uuid]) -> Vec<GameKey> {
+        let mut keys = Vec::new();
+        for id in ids {
+            if let Some(k) = self.key(*id)
+                && k.status.can_trade()
+                && !cart.key_ids.contains(id)
+            {
+                cart.key_ids.push(*id);
+                cart.prior_status.push((*id, k.status));
+                let mut k = k.clone();
+                k.status = KeyStatus::Reserved;
+                k.trade_id = Some(cart.id);
+                keys.push(k);
+            }
+        }
+        keys
+    }
+
     /// Reserve tradeable keys into the cart (creating it if needed).
     pub fn add_to_cart(&mut self, ids: &[Uuid]) -> CartAdd {
         let mut cart = self.cart().cloned().unwrap_or_default();
-        let mut keys = Vec::new();
-        let mut res = CartAdd::default();
-        for id in ids {
-            match self.key(*id) {
-                Some(k) if k.status.can_trade() && !cart.key_ids.contains(id) => {
-                    cart.key_ids.push(*id);
-                    cart.prior_status.push((*id, k.status));
-                    let mut k = k.clone();
-                    k.status = KeyStatus::Reserved;
-                    k.trade_id = Some(cart.id);
-                    keys.push(k);
-                    res.added += 1;
-                }
-                _ => res.skipped += 1,
-            }
-        }
+        let keys = self.reserve(&mut cart, ids);
+        let res = CartAdd {
+            added: keys.len(),
+            skipped: ids.len() - keys.len(),
+        };
         if res.added > 0 {
             let label = if res.added == 1 {
                 "Add to cart".to_string()
@@ -714,6 +776,37 @@ mod tests {
             r.rep_text(&t).unwrap(),
             "+Rep lumen on Lestrades: Undertale, Celeste"
         );
+    }
+
+    #[test]
+    fn titles_say_what_was_traded_and_search_finds_it() {
+        let (mut r, ids) = repo();
+        let mut t = Trade::new();
+        assert_eq!(r.trade_title(&t), "Unnamed trade");
+        t.partner_name = "Revcat".into();
+        assert_eq!(r.trade_title(&t), "Trade with Revcat");
+        t.received = parse_received("Tunic: TUN1C-F0X99-AAAA1");
+        assert_eq!(r.trade_title(&t), "Received Tunic");
+        t.key_ids = ids[..3].to_vec();
+        assert_eq!(r.trade_title(&t), "Undertale +2 → Tunic");
+        t.received.clear();
+        assert_eq!(r.trade_title(&t), "Undertale, Celeste +1");
+
+        t.received = parse_received("Tunic: TUN1C-F0X99-AAAA1");
+        r.apply_changes("seed", Vec::new(), vec![t.clone()], &[]);
+        for hit in [
+            "",
+            "revcat",
+            "REVCAT celeste",
+            "tunic draft",
+            "undr7-tale0",
+            "tun1c-f0x99",
+        ] {
+            assert!(r.trade_matches(&t, hit), "{hit}");
+        }
+        for miss in ["lumen", "revcat spiritfarer", "ZZZZZ-99999"] {
+            assert!(!r.trade_matches(&t, miss), "{miss}");
+        }
     }
 
     #[test]
