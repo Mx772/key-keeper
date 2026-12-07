@@ -29,7 +29,7 @@ semver = "1.0.28"
 
 [target.'cfg(windows)'.dependencies]
 # Reattach to the launching terminal's console (the exe is a GUI-subsystem app).
-windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.101.0", features = ["Win32_System_Console"] }
 
 [lints]
 workspace = true
