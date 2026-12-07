@@ -570,7 +570,7 @@ fn browser(s: &AppState, sess: &Session, k: &Kit) -> El {
             .child(
                 muted(
                     k,
-                    "Fills your cart from an accepted Lestrade's offer. The extension talks to KeyKeeper on this computer only, and never gets your keys.",
+                    "Its toolbar button sends the revealed keys on a store's page (Green Man Gaming, Fanatical, Humble, ...) to the import wizard, and an accepted Lestrade's offer fills your cart. It talks to KeyKeeper on this computer only, and KeyKeeper never sends it your keys.",
                 )
                 .wrap(),
             )

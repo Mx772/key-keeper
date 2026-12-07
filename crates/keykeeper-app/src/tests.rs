@@ -1802,59 +1802,117 @@ fn trades_can_be_searched() {
     assert!(rt.find("trades-no-matches").is_some());
 }
 
-#[test]
-fn the_browser_extension_fills_the_cart() {
-    use std::io::{Read, Write};
-    let mut rt = demo_rt();
+/// Turn the browser extension's link on (on a free port) and return its pairing code.
+fn link_on(rt: &mut Runtime<AppState>) -> String {
     rt.update(|s, _| {
         s.offline = false;
         s.browser.port = 0;
-        s.clear_cart();
         s.toggle_browser_link();
     });
-    poll(&mut rt, 0.0);
+    poll(rt, 0.0);
+    assert!(rt.state.browser.link.is_some(), "listening");
+    let code = rt.state.session().unwrap().repo.api_keys().browser.clone();
+    code.unwrap().expose().to_string()
+}
+
+/// Send a request the way the extension does, keeping the app running until it's answered.
+fn post_to_link(rt: &mut Runtime<AppState>, path: &str, code: &str, body: &str) -> String {
+    use std::io::{Read, Write};
     let addr = rt.state.browser.link.as_ref().expect("listening").addr;
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nAuthorization: Bearer {code}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let t = std::thread::spawn(move || {
+        let mut c = std::net::TcpStream::connect(addr).unwrap();
+        c.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        c.read_to_string(&mut out).unwrap();
+        out
+    });
+    while !t.is_finished() {
+        poll(rt, 0.0);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    t.join().unwrap()
+}
+
+#[test]
+fn the_browser_extension_fills_the_cart() {
+    let mut rt = demo_rt();
+    rt.update(|s, _| s.clear_cart());
+    let code = link_on(&mut rt);
     let id = available_ids(&rt, 1)[0];
-    let repo = &rt.state.session().unwrap().repo;
-    let code = repo.api_keys().browser.clone().unwrap();
-    let game = repo.key(id).unwrap().game_name.clone();
+    let game = rt
+        .state
+        .session()
+        .unwrap()
+        .repo
+        .key(id)
+        .unwrap()
+        .game_name
+        .clone();
     let body = format!(
         r#"{{"url":"https://lestrades.com/offer/1/","partner_url":"https://lestrades.com/@revcat/","give":[{{"name":"{game}"}}],"get":[{{"name":"Balatro"}}]}}"#
     );
-    let post = |rt: &mut Runtime<AppState>, code: &str| {
-        let req = format!(
-            "POST /offer HTTP/1.1\r\nAuthorization: Bearer {code}\r\nContent-Length: {}\r\n\r\n{body}",
-            body.len()
-        );
-        let t = std::thread::spawn(move || {
-            let mut c = std::net::TcpStream::connect(addr).unwrap();
-            c.write_all(req.as_bytes()).unwrap();
-            let mut out = String::new();
-            c.read_to_string(&mut out).unwrap();
-            out
-        });
-        while !t.is_finished() {
-            poll(rt, 0.0);
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        t.join().unwrap()
-    };
+    let post = |rt: &mut Runtime<AppState>, code: &str| post_to_link(rt, "/offer", code, &body);
     assert!(post(&mut rt, "wrong").starts_with("HTTP/1.1 401"));
     assert_eq!(rt.state.session().unwrap().repo.cart_len(), 0);
 
-    let ok = post(&mut rt, code.expose());
+    let ok = post(&mut rt, &code);
     assert!(ok.contains("1 key in the cart"), "{ok}");
     let s = rt.state.session().unwrap();
     assert_eq!((s.page, s.repo.cart_len()), (Page::Cart, 1));
     let form = s.trade_form.as_ref().expect("cart form");
     assert_eq!(form.partner.text, "revcat");
     assert_eq!(form.received.text, "Balatro");
-    assert!(post(&mut rt, code.expose()).contains("already in KeyKeeper"));
+    assert!(post(&mut rt, &code).contains("already in KeyKeeper"));
 
     // Locking stops listening.
     rt.update(|s, tx| s.lock(tx));
     poll(&mut rt, 0.0);
     assert!(rt.state.browser.link.is_none());
+}
+
+#[test]
+fn keys_from_a_store_page_open_the_import_wizard() {
+    let mut rt = demo_rt();
+    let code = link_on(&mut rt);
+    let repo = &rt.state.session().unwrap().repo;
+    let before = repo.keys().len();
+    let known = repo.keys()[0].key.expose().to_string();
+    let body = format!(
+        r#"{{"url":"https://www.greenmangaming.com/account/my-games/","source":"Green Man Gaming","keys":[
+            {{"name":"Frozen Synapse Prime","key":"PIB3F-M5CHZ-9FL3X","platform":"Steam","bundle":"GamesAid 50 Game Charity Bundle 2018"}},
+            {{"name":"Already here","key":"{known}"}}]}}"#
+    );
+    let empty = r#"{"url":"https://www.greenmangaming.com/","keys":[]}"#;
+    assert!(post_to_link(&mut rt, "/import", &code, empty).contains("Reveal them"));
+
+    let ok = post_to_link(&mut rt, "/import", &code, &body);
+    assert!(ok.contains("2 keys sent to KeyKeeper (1 new)"), "{ok}");
+    let s = rt.state.session().unwrap();
+    assert_eq!(s.page, Page::Import);
+    assert_eq!(s.import.source.as_deref(), Some("Green Man Gaming"));
+    // Nothing is added until it's imported from the wizard.
+    assert_eq!(s.repo.keys().len(), before);
+
+    poll(&mut rt, 0.0);
+    click(&mut rt, "import-commit");
+    poll(&mut rt, 0.0);
+    let s = rt.state.session().unwrap();
+    assert_eq!(s.repo.keys().len(), before + 1);
+    let k = s
+        .repo
+        .keys()
+        .iter()
+        .find(|k| k.game_name == "Frozen Synapse Prime");
+    let k = k.expect("imported");
+    assert_eq!(k.source.as_deref(), Some("Green Man Gaming"));
+    assert_eq!(
+        k.bundle.as_deref(),
+        Some("GamesAid 50 Game Charity Bundle 2018")
+    );
 }
 
 #[test]

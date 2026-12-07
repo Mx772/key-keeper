@@ -1,6 +1,7 @@
-//! The link to the browser extension: a tiny HTTP server on 127.0.0.1 that takes trade offers and
-//! fills the cart with them. It only runs while the vault is unlocked and the link is turned on,
-//! every request needs the pairing code, and it never sends keys out.
+//! The link to the browser extension: a tiny HTTP server on 127.0.0.1 that takes trade offers
+//! (filling the cart) and keys read off a store's page (opening the import wizard). It only runs
+//! while the vault is unlocked and the link is turned on, every request needs the pairing code,
+//! and it never sends keys out.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -11,6 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use keykeeper_core::Secret;
+use keykeeper_core::import::page::PageKeys;
 use keykeeper_core::offer::{Offer, OfferError};
 use rune::{Tx, Waker};
 
@@ -19,7 +21,7 @@ use crate::config::Config;
 
 /// Also in `extension/background.js`.
 pub const PORT: u16 = 47_615;
-const MAX_REQUEST: usize = 64 * 1024;
+const MAX_REQUEST: usize = 256 * 1024; // a big order page's keys
 const READ_TIME: Duration = Duration::from_secs(2);
 const REPLY_TIME: Duration = Duration::from_secs(5);
 const RETRY_SECS: f64 = 5.0;
@@ -35,6 +37,7 @@ const EXTENSION: &[(&str, &[u8])] = extension_files![
     "manifest.json",
     "background.js",
     "content.js",
+    "scrape.js",
     "options.html",
     "options.js",
     "icon.png",
@@ -50,8 +53,13 @@ fn write_extension(dir: &Path) -> std::io::Result<()> {
 /// An HTTP status and the message the extension shows.
 type Reply = (u16, String);
 
+enum Request {
+    Offer(Offer),
+    Keys(PageKeys),
+}
+
 struct Incoming {
-    offer: Offer,
+    request: Request,
     reply: Sender<Reply>,
 }
 
@@ -158,15 +166,23 @@ fn answer(
     if head.starts_with("POST /hello ") {
         return (200, "Connected to KeyKeeper".into());
     }
-    if !head.starts_with("POST /offer ") {
+    let parsed = if head.starts_with("POST /offer ") {
+        Offer::parse(&body)
+            .map(Request::Offer)
+            .map_err(|e| e.to_string())
+    } else if head.starts_with("POST /import ") {
+        PageKeys::parse(&body)
+            .map(Request::Keys)
+            .map_err(|e| e.to_string())
+    } else {
         return (404, "Not found".into());
-    }
-    let offer = match Offer::parse(&body) {
-        Ok(o) => o,
-        Err(e) => return (422, e.to_string()),
+    };
+    let request = match parsed {
+        Ok(r) => r,
+        Err(e) => return (422, e),
     };
     let (reply, answered) = channel();
-    if offers.send(Incoming { offer, reply }).is_ok()
+    if offers.send(Incoming { request, reply }).is_ok()
         && let Some(w) = waker
     {
         w();
@@ -239,7 +255,10 @@ impl AppState {
             .as_ref()
             .and_then(|l| l.offers.try_recv().ok())
         {
-            let reply = self.take_offer(&i.offer);
+            let reply = match &i.request {
+                Request::Offer(o) => self.take_offer(o),
+                Request::Keys(k) => self.take_page_keys(k),
+            };
             let _ = i.reply.send(reply);
             changed = true;
         }
@@ -276,6 +295,26 @@ impl AppState {
             msg.push_str(&format!(", no key for {}", done.missing.join(", ")));
         }
         self.toast_undo(msg.clone(), true);
+        (200, msg)
+    }
+
+    /// Open the import wizard on the keys from a store's page. Nothing is added until the user
+    /// imports them there.
+    fn take_page_keys(&mut self, page: &PageKeys) -> Reply {
+        self.import_table(page.source(), page.to_table());
+        let Some(p) = self.session().and_then(|s| s.import.preview.as_ref()) else {
+            return (503, "KeyKeeper is locked".into());
+        };
+        let (total, new) = (p.rows.len(), p.new_count());
+        self.go(Page::Import);
+        let mut msg = format!(
+            "{total} key{} sent to KeyKeeper",
+            if total == 1 { "" } else { "s" }
+        );
+        if new < total {
+            msg.push_str(&format!(" ({new} new)"));
+        }
+        msg.push_str(". Check them there and choose Import.");
         (200, msg)
     }
 

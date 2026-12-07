@@ -5,6 +5,7 @@
 //! 3. [`preview`] validates every row against the vault: new / duplicate / error, plus warnings.
 //! 4. [`commit`] adds the accepted rows (and any trades their links imply) as one undo step.
 
+pub mod page;
 mod table;
 pub mod values;
 
