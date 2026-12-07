@@ -21,6 +21,7 @@ Built in Rust with the [RUNE](https://github.com/anomalyco/rune) GPU UI framewor
   - **Bundle and source suggestions:** while you type in the key editor, the bundles and sources you already use appear as chips to pick, and a value that differs only in case is saved with the spelling your library already uses.
 - **Statuses.** Available, Reserved (in the cart), Traded, Redeemed, Gifted, Unknown.
 - **Import.** Reads CSV/TSV exports, Excel or Sheets pastes, and plain lists like `Game: XXXXX-XXXXX-XXXXX`. Columns are matched automatically and you can remap them. Dates follow a day-first or month-first setting. A preview marks each row as new, duplicate or error before anything is added.
+  - **From a store's page:** with the [browser extension](#browser-extension-optional), press its toolbar button on an order or bundle page (Green Man Gaming, Fanatical, Humble, ...) and the revealed keys open in the import preview with their game, bundle, DRM, store and a link back to the page.
 - **Export.** CSV (re-imports cleanly), JSON, or an encrypted backup copy.
 - **Trading.**
   - Add keys to a cart (a floating cart button shows the count) and copy the checkout text (`{name}: {key}` by default).
@@ -169,13 +170,16 @@ Only needed to check which games you already own. Create one at <https://steamco
 
 ## Browser extension (optional)
 
-For Firefox 128+ and Chrome/Edge 121+. Opening an offer you've just had accepted on lestrades.com fills KeyKeeper's cart: a key for each game you give, the partner, the trade link and what you receive. Any other offer of yours has a **Send to KeyKeeper** button. Games you have no key for are listed in the trade's notes.
+For Firefox 128+ and Chrome/Edge 121+.
+
+- **Import keys from a store.** On a page that shows your keys (a Green Man Gaming order, a Fanatical or Humble bundle, a key in a "thanks for your order" page), press the KeyKeeper button in the browser's toolbar. The keys on screen open in KeyKeeper's import preview, each with its game name, bundle, DRM, the store and a link back to the page, and nothing is added until you choose **Import** there. The extension reads the page's layout rather than one store's markup, so it works on most stores. It only reads keys that are already revealed and never presses "Reveal" for you, since revealing a key can end a store's refund window. It only reads the tab you pressed the button on.
+- **Lestrade's trades.** Opening an offer you've just had accepted on lestrades.com fills KeyKeeper's cart: a key for each game you give, the partner, the trade link and what you receive. Any other offer of yours has a **Send to KeyKeeper** button. Games you have no key for are listed in the trade's notes.
 
 1. In KeyKeeper, choose **Settings › Browser extension › Get the extension**. It opens the extension's folder. (It's also in each release as `KeyKeeper_browser-extension.zip`.) After updating KeyKeeper, do this again and reload the extension in your browser.
 2. **Chrome/Edge:** open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick the folder. **Firefox:** open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and pick `manifest.json`. Firefox forgets it on restart until the extension is signed by Mozilla.
 3. In KeyKeeper, turn on **Settings › Browser extension** and copy the pairing code into the extension's options.
 
-KeyKeeper listens on `127.0.0.1:47615` only while this is on and the vault is unlocked. It only accepts requests with the pairing code, and never sends your keys to the browser. If KeyKeeper is locked or the cart already holds another trade, the page keeps trying while it's open.
+KeyKeeper listens on `127.0.0.1:47615` only while this is on and the vault is unlocked. It only accepts requests with the pairing code, and never sends your keys to the browser (keys only go the other way, from a store's page into the import preview). If KeyKeeper is locked or the cart already holds another trade, the page keeps trying while it's open.
 
 ## Project layout
 

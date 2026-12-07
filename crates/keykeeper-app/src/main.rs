@@ -162,6 +162,14 @@ const SCENES: &[Scene] = &[
         s.go(Page::Import);
         s.import_text("example_import.csv", demo::SAMPLE_CSV);
     }),
+    ("import-store", |s| {
+        demo::unlock(s, demo::sample_data());
+        s.go(Page::Import);
+        let page = keykeeper_core::import::page::PageKeys::parse(demo::STORE_PAGE.as_bytes());
+        if let Ok(p) = page {
+            s.import_table(p.source(), p.to_table());
+        }
+    }),
     ("import-start", |s| {
         demo::unlock(s, demo::sample_data());
         s.go(Page::Import);

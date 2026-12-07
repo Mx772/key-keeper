@@ -16,6 +16,14 @@ Fanatical,Mystery Bundle,Hades,HD5S2-77KLM-NB3VC,maybe,,,
 Humble,Humble Choice,Outer Wilds,,,,,
 ";
 
+/// What the browser extension sends from a Green Man Gaming bundle page (the `import-store` scene).
+pub const STORE_PAGE: &str = r#"{"url": "https://www.greenmangaming.com/account/my-games/", "source": "Green Man Gaming", "keys": [
+  {"name": "Frozen Synapse Prime", "key": "PIB3F-M5CHZ-9FL3X", "platform": "Steam", "bundle": "GamesAid 50 Game Charity Bundle 2018"},
+  {"name": "Puzzle Chronicles", "key": "IJ793-3I6IP-IQIP4", "platform": "Steam", "bundle": "GamesAid 50 Game Charity Bundle 2018"},
+  {"name": "Teslagrad", "key": "T3SLA-GR4D0-00031", "platform": "Steam", "bundle": "GamesAid 50 Game Charity Bundle 2018"},
+  {"name": "Hades", "key": "HD5S2-77KLM-NB3VC", "platform": "Steam", "bundle": null}
+]}"#;
+
 /// name, key, bundle, source, status, Steam app id, redemption deadline (y, m, d)
 type DemoRow = (
     &'static str,

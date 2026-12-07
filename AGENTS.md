@@ -10,7 +10,7 @@ Notes for coding agents working on KeyKeeper. The README covers features, instal
 | `crates/keykeeper-steam` | Steam, IsThereAnyDeal and gg.deals clients behind a trait; tests use recorded responses. |
 | `crates/keykeeper-app` | The RUNE desktop app. `src/ui/` holds the views, `src/*_actions.rs` the state changes, `src/tests.rs` drives the real UI headlessly. |
 
-`extension/` is the browser extension (plain JavaScript, no build step). It posts offers to `src/browser.rs`, and `keykeeper-core/src/offer.rs` fills the cart from them.
+`extension/` is the browser extension (plain JavaScript, no build step). It posts offers to `src/browser.rs`, and `keykeeper-core/src/offer.rs` fills the cart from them. Its toolbar button injects `scrape.js` into the tab, which reads the revealed keys on a store's page from its layout (no per-store selectors) and posts them to `/import`. `keykeeper-core/src/import/page.rs` turns them into a `Table` for the import wizard. New files in `extension/` also go in `EXTENSION` in `browser.rs`.
 
 The binary is `keykeeper` (`target/debug/keykeeper.exe` on Windows).
 
@@ -43,7 +43,7 @@ cargo build -p keykeeper-app
 target/debug/keykeeper.exe --scene library --size 1600x900 --snap out.png
 ```
 
-- Scenes are defined in `SCENES` in `crates/keykeeper-app/src/main.rs` and run on demo data from `demo.rs`, never a real vault: `lock create library detail hover-card row-menu bulk-edit match-review grouped view-menu grid datepick cart-button new-key import import-start settings trades cart templates shortcuts empty update update-notes update-lock light`. Add a scene there when a new screen needs one.
+- Scenes are defined in `SCENES` in `crates/keykeeper-app/src/main.rs` and run on demo data from `demo.rs`, never a real vault: `lock create library detail hover-card row-menu bulk-edit match-review grouped view-menu grid datepick cart-button new-key import import-store import-start settings trades cart templates shortcuts empty update update-notes update-lock light`. Add a scene there when a new screen needs one.
 - The PNG is at scale 2 (pass `--scale 1` for smaller files). Open it with the Read tool to look at it.
 - `--crop KEY` crops to one element, but only one that is on screen.
 - `--theme light|dark` sets the system appearance.

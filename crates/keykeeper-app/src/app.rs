@@ -1266,8 +1266,12 @@ impl AppState {
     // ── import ──
 
     pub fn import_text(&mut self, source: impl Into<String>, text: &str) {
+        self.import_table(source, import::parse(text));
+    }
+
+    /// Start the wizard over on `table` (a file, a paste, or keys from the browser extension).
+    pub fn import_table(&mut self, source: impl Into<String>, table: import::Table) {
         let Some(s) = self.session_mut() else { return };
-        let table = import::parse(text);
         s.import.source = Some(source.into());
         s.import.table = Some(table);
         s.import.open_column = None;

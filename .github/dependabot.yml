@@ -2,7 +2,7 @@ version: 2
 updates:
   - package-ecosystem: cargo
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: daily }
     # RUNE is a pinned git rev; bump it deliberately, not via Dependabot.
     ignore:
       - dependency-name: "rune*"
